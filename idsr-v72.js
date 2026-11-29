@@ -5858,7 +5858,7 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
   else root.IdsrPrintOverview = factory(root.IdsrLogos);
 })(typeof self !== 'undefined' ? self : this, function (Logos) {
   'use strict';
-  var VERSION = '84.0.0-print3', ZOOM = 0.9, ZOOM_SECONDARY = 0.85, ZOOM_PRIMARY = 0.85, LOGO_PX = 92;
+  var VERSION = '87.0.0-print4', ZOOM = 0.9, ZOOM_SECONDARY = 0.85, ZOOM_PRIMARY = 0.85, LOGO_PX = 92;
   var HDR_OPEN = '<div class="sidebar-header">', GRID_AT = '<div class="exec-grid ov-grid';
 
   var COMPACT = '#page-overview .page-title{margin:0 0 2px}#page-overview .page-sub{margin-bottom:8px}#page-overview .heatmap-title{margin:2px 0 6px}#page-overview .narrative-panel{gap:6px}#page-overview .narrative-item{padding:8px 14px}' +
@@ -5886,15 +5886,19 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
     '#page-overview .exec-panel{border-top:3px solid var(--teal);border-radius:0 0 10px 10px}.foot{display:none!important}';
   function box(pt, pad) { return 'font:' + pt + 'pt Arial,Helvetica,sans-serif;color:#fff;background:#0D2B4E;vertical-align:middle;border-top:0.9mm solid #1A7A6E;padding:' + pad + ';'; }
 
-  function styleBlock(allThrough, historical, primary) {
+  // V87: when the snapshot carries the KS4 Attainment & Progress Summary, it is printed as the LAST page of the same print operation (same four-panel layout and print styling as the Overview).
+  var KS4_OPEN = '<section class="page" id="page-ks4summary" hidden>';
+  var KS4_CSS = '#page-ks4summary,#page-ks4summary[hidden]{display:block!important;break-before:page}#page-ks4summary .back-link{display:none!important}' + COMPACT.split('#page-overview').join('#page-ks4summary') +
+    '#page-ks4summary .exec-panel{border-top:3px solid var(--teal);border-radius:0 0 10px 10px}#page-ks4summary .exec-grid{margin-top:10px}#page-ks4summary .xnote{margin-top:10px}';
+  function styleBlock(allThrough, historical, primary, ks4) {
     if (primary) allThrough = false;   // the primary overview shares the all-through markup but prints as A4 portrait
     return '<style id="po-print-overview">.po-pg2{display:none}@page{size:A4 ' + (allThrough ? 'landscape' : 'portrait') + ';margin:' + (allThrough ? '8mm' : primary ? '7mm' : '6mm') + ' 8mm 10mm 8mm;' +
       '@bottom-left{content:"SOAP Analytics IDSR Dashboard · Overview summary · soapanalytics.co.uk";' + box(allThrough ? 7.8 : 8.25, '0 0 0 5mm') + 'width:86%}' +
       '@bottom-right{content:"Page " counter(page) " of " counter(pages);' + box(allThrough ? 7.8 : 8.25, '0 5mm 0 0') + 'text-align:right;width:14%}}' +
       '@media print{html{zoom:' + (allThrough ? ZOOM : primary ? ZOOM_PRIMARY : ZOOM_SECONDARY) + '}.nop:not(.sidebar),.back-link,.xtabs,.context-tabs{display:none!important}body{display:block!important;background:#fff!important}' +
       '.main{padding:0!important;max-width:none!important;margin:0!important}.po-pg2{display:block}' +
-      '.page:not(#page-overview),.page:not(#page-overview)[hidden]{display:none!important}#page-overview,#page-overview[hidden]{display:block!important}' +
-      (allThrough ? CUT_ALL_THROUGH : primary ? CUT_PRIMARY : CUT_SECONDARY) + COMPACT + BRAND + (allThrough || primary ? '' : TIGHT_SECONDARY) + (historical ? HISTORICAL : '') +
+      '.page:not(#page-overview):not(#page-ks4summary),.page:not(#page-overview):not(#page-ks4summary)[hidden]{display:none!important}#page-overview,#page-overview[hidden]{display:block!important}' +
+      (allThrough ? CUT_ALL_THROUGH : primary ? CUT_PRIMARY : CUT_SECONDARY) + COMPACT + BRAND + (allThrough || primary ? '' : TIGHT_SECONDARY) + (ks4 ? KS4_CSS : '') + (historical ? HISTORICAL : '') +
       '*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style>';
   }
 
@@ -5916,9 +5920,14 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
       if (j < 0 || k < 0 || !/<\/div>$/.test(out.slice(i, j))) return null;
       out = out.slice(0, k) + '<div class="po-pg2">' + out.slice(i, j) + '</div>' + out.slice(k);
     }
+    var ks4 = false;
+    if (!primary && out.indexOf(KS4_OPEN) >= 0) {                        // V87: add the KS4 summary as the final printed page, with the branded header repeated at its top
+      var hi = out.indexOf(HDR_OPEN), hj = out.indexOf('<nav', hi), ks = out.indexOf(KS4_OPEN);
+      if (hi >= 0 && hj > hi && /<\/div>$/.test(out.slice(hi, hj)) && ks > hi) { var at = ks + KS4_OPEN.length; out = out.slice(0, at) + '<div class="po-pg2">' + out.slice(hi, hj) + '</div>' + out.slice(at); ks4 = true; }
+    }
     var h = out.indexOf('</head>');
-    out = out.slice(0, h) + styleBlock(allThrough, !!opts.historical, primary) + out.slice(h);
-    return { html: out, allThrough: allThrough, primary: primary, historical: !!opts.historical, version: VERSION };
+    out = out.slice(0, h) + styleBlock(allThrough, !!opts.historical, primary, ks4) + out.slice(h);
+    return { html: out, allThrough: allThrough, primary: primary, ks4: ks4, historical: !!opts.historical, version: VERSION };
   }
 
   return { build: build, VERSION: VERSION, ZOOM: ZOOM, ZOOM_SECONDARY: ZOOM_SECONDARY };
