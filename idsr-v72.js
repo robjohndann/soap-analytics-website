@@ -4545,7 +4545,7 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
 })(typeof self !== 'undefined' ? self : this, function (Core, Soap, X, Snap, LOGO) {
   'use strict';
 
-  var DASH_VERSION = '84.0.0';
+  var DASH_VERSION = '87.0.0';
   var esc = X.esc, SI = Snap._internals;
   var ORDER = ['exceptional', 'strong', 'expected', 'attention', 'urgent'];
   var LABEL = { exceptional: 'Exceptional', strong: 'Strong Standard', expected: 'Expected Standard', attention: 'Needs Attention', urgent: 'Urgent Improvement' };
@@ -5347,6 +5347,25 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
 
   // ───────────── page assembly ─────────────
   function absentValuePage(key, why) { return '<div class="notice n-absent"><b>Not applicable to this report.</b> ' + esc(why) + ' Nothing is shown and nothing is treated as zero.</div>'; }
+  // ───────────── V87: KS4 Attainment & Progress Summary (a second, KS4-only copy of the four Overview panels) ─────────────
+  // The measures are FILTERED FIRST (the existing analytics() predicate) and then ranked by the unchanged Overview rules; the Overview's own top three is never re-filtered.
+  // Scope: every key stage 4 attainment and progress page (headline, disadvantaged, three prior-attainment groups, five subject pages, Progress 8 by pupil group). The
+  // disadvantage-gap table is never rated or ranked (existing rule). Destinations, attendance, exclusions, post-16, primary measures, context and subject entries are out of scope.
+  var KS4_PAGES = ['gcse', 'disadvantaged', 'prior-low', 'prior-middle', 'prior-high', 'english', 'mathematics', 'science', 'languages', 'humanities'];
+  function isKs4Item(it) { return KS4_PAGES.indexOf(it.page) >= 0; }
+  function ks4HasData(tables) { return rowsAll(tables).some(function (it) { return isKs4Item(it) && it.tb.key !== 'gap' && latestIdx(it.row) >= 0; }); }
+  function ks4Analytics(tables) { return analytics(tables, isKs4Item); }
+  function ks4Page(tables) {
+    var A = ks4Analytics(tables);
+    function panel(title, icon, subt, list, none) { return '<div class="exec-panel"><h3 aria-level="2">' + icon + ' ' + title + '</h3><div class="exec-count">' + subt + '</div>' + (list.length ? list.join('') : '<div class="exec-item muted">' + none + '</div>') + '</div>'; }
+    return '<h1 class="page-title" tabindex="-1">KS4 Attainment &amp; Progress Summary</h1><div class="page-sub">Key stage 4 attainment and progress measures only: headline measures, individual subjects, disadvantaged pupils and the prior-attainment groups. Ranked with the same rules as the Overview.</div>' +
+      '<div class="exec-grid">' +
+      panel('Top 3 Areas of Strength', '&#10003;', 'Rated above national; ranked by gap to national in multiples of each measure’s banding threshold', A.strengths.map(function (g) { return execItem(g, 'band'); }), 'No key stage 4 areas currently rated above national.') +
+      panel('Areas for Improvement', '&#9888;', 'Up to 3 measures rated below national (Needs attention or Urgent improvement); ranked by gap to national in multiples of each measure’s banding threshold', A.attention.map(function (g) { return execItem(g, 'band'); }), 'No key stage 4 measure with a national comparison is currently rated below national.') +
+      panel('Top 3 Most Improved', '&#8599;', 'Biggest rise in the school’s own results between comparable years (2022/23 onwards; both years need at least 20 pupils)', A.improved.map(function (d) { return execItem(d, 'change'); }), 'No key stage 4 improvements to report.') +
+      panel('Top 3 Most Regressed', '&#8600;', 'Biggest fall in the school’s own results between comparable years (2022/23 onwards; both years need at least 20 pupils)', A.regressed.map(function (d) { return execItem(d, 'change'); }), 'No key stage 4 declines to report.') + '</div>' +
+      '<p class="xnote">Only key stage 4 attainment and progress measures are considered (' + A.eligible + ' with a national comparison and ' + A.comparable + ' with comparable years; each measure and pupil group counted once). Ratings, ranking, the 20-pupil rule, the 2022/23 start year and the treatment of suppressed or missing data are exactly those of the Overview; nothing is added to fill a panel. Strengths and areas for improvement are ranked by ' + STRENGTH_METHOD + '. The disadvantage gap is not rated and is not ranked.</p>';
+  }
   function build(model, ctx, o) {
     o = o || {};
     var PRIM = ctx.reportType === 'primary', AT = ctx.reportType === 'all-through' || PRIM, PG = PRIM ? PAGES_P : AT ? PAGES_AT : PAGES;
@@ -5382,6 +5401,8 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
       var soapCard = o.soapCardFor && o.soapCardFor[k];
       pageHtml[k] = '<section class="page" id="page-' + k + '"' + (k === 'overview' ? '' : ' hidden') + '>' + back + h + '</section>';
     });
+    // V87: KS4 summary page (secondary and all-through reports with key stage 4 data only; never primary; not in the sidebar, opened by the viewer button)
+    var KS4PAGE = (!PRIM && ks4HasData(tables)) ? '<section class="page" id="page-ks4summary" hidden><button type="button" class="back-link nop" data-go="overview">&larr; Back to Overview</button>' + ks4Page(tables) + '</section>' : '';
     // sidebar
     var lastG = null, nav = '<button type="button" class="nav-item" data-page="overview"><div class="nav-item-label">&#8962;&nbsp;&nbsp;Overview</div></button>';
     PG.forEach(function (p) {
@@ -5398,7 +5419,7 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
     // V75 (D7): no development version strings or hashes in the visible footer; kept as hidden support metadata.
     var support = 'SOAP Analytics IDSR Dashboard · dashboard ' + DASH_VERSION + ' · core ' + Core.CORE_VERSION + (AT ? (PRIM ? ' · report type primary' : ' · report type all-through') : '') + (ex ? ' · extractors ' + ex.version : ' · extractors not run') + (ctx.sourceSha256 ? ' · source sha256 ' + ctx.sourceSha256.slice(0, 16) : '') + (ctx.modelSha256 ? ' · model sha256 ' + ctx.modelSha256.slice(0, 16) : '');
     var prov = '<div class="foot">' + (AT && ctx.sourceIdentityLine ? esc(ctx.sourceIdentityLine) + ' · ' : '') + esc('SOAP Analytics IDSR Dashboard' + (ctx.releaseDate ? ' · government release ' + ctx.releaseDate : '')) + '</div><div id="support-meta" class="nop" hidden data-support="' + esc(support) + '">' + esc(support) + '</div>';
-    var body = '<body><a class="skip" href="#main">Skip to content</a>' + side + '<main class="main" id="main">' + PG.map(function (p) { return pageHtml[p[0]]; }).join('') + prov + '</main><script>' + DASH_SCRIPT + '</script></body></html>';
+    var body = '<body><a class="skip" href="#main">Skip to content</a>' + side + '<main class="main" id="main">' + PG.map(function (p) { return pageHtml[p[0]]; }).join('') + KS4PAGE + prov + '</main><script>' + DASH_SCRIPT + '</script></body></html>';
     return SI.head('IDSR Dashboard', AT ? CSS + AT_CSS + (PRIM ? PRIM_CSS : '') : CSS, DASH_SCRIPT) + body;
   }
   function disadvOfficial(sec) {
@@ -5441,7 +5462,7 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
     return out.concat(X.expected(model.extra || null, model, { noSix: !AT && Core.noSixthForm(model) }));
   }
 
-  return { DASH_VERSION: DASH_VERSION, build: build, buildDashboardSnapshot: function (model, ctx) { return build(model, SI.normCtx(ctx), {}); }, expectedCells: expectedCells, DASH_SCRIPT: DASH_SCRIPT, CSS: CSS, PAGES: PAGES, PAGES_AT: PAGES_AT, valueTables: valueTables, analytics: analytics, concerns: concerns, _internals: { rankKey: rankKey, describe: describe, adverseOfficial: adverseOfficial, block: block, subjectTable: subjectTable, flat: flat, LABEL: LABEL } };
+  return { DASH_VERSION: DASH_VERSION, build: build, buildDashboardSnapshot: function (model, ctx) { return build(model, SI.normCtx(ctx), {}); }, expectedCells: expectedCells, DASH_SCRIPT: DASH_SCRIPT, CSS: CSS, PAGES: PAGES, PAGES_AT: PAGES_AT, valueTables: valueTables, analytics: analytics, concerns: concerns, _internals: { ks4Page: ks4Page, KS4_PAGES: KS4_PAGES, isKs4Item: isKs4Item, ks4Analytics: ks4Analytics, ks4HasData: ks4HasData, rankKey: rankKey, describe: describe, adverseOfficial: adverseOfficial, block: block, subjectTable: subjectTable, flat: flat, LABEL: LABEL } };
 });
 
 
@@ -5919,7 +5940,7 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
   else root.IdsrViewer = factory(root.IdsrCore, root.IdsrGuard, root.IdsrReconcile, root.IdsrSnapshot, root.IdsrDash, root.IdsrClassify, root.IdsrAllThrough, root.IdsrSpecAllThrough, root.IdsrPrintOverview);
 })(typeof self !== 'undefined' ? self : this, function (Core, Guard, Rec, Snap, Dash, Cls, AT, SpecAT, PrintOv) {
   'use strict';
-  var VIEWER_VERSION = '84.0.0';
+  var VIEWER_VERSION = '87.0.0';
   // IDENTICAL to the lists in V71 idsr-soap.html / idsr-dashboard.html / portal.html (a test compares them to the V71 source).
   var FULL_ACCESS_ROLES = ['Headteacher', 'multi_school_leader', 'Executive Headteacher', 'CEO', 'School Improvement Director'];
   var PACKAGE_FEATURES = {
@@ -6122,6 +6143,15 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
       pf.addEventListener('load', function () { if (pf.__p) return; pf.__p = true; try { pf.contentWindow.postMessage({ type: 'idsr-print' }, '*'); } catch (e) { printFrame(); } });
       pf.srcdoc = made.html; doc.body.appendChild(pf);
     }
+    // V87: "KS4 Attainment & Progress Summary" sits beside Print Overview on the Dashboard, only when the shown (frozen) snapshot carries the KS4 summary page.
+    // Snapshots built before V87 do not contain it, are never altered, and therefore never show the button. Primary-only Dashboards never contain the page.
+    function ks4Sync() {
+      var box = $('topbarActions'); if (!box) return; var old = $('ks4Btn'); if (old && old.parentNode) old.parentNode.removeChild(old);
+      if (kind !== 'dashboard' || S.mode === null || typeof S.shownHtml !== 'string' || S.shownHtml.indexOf('id="page-ks4summary"') < 0) return;
+      var kb = button('ks4Btn', 'KS4 Attainment & Progress Summary', true);
+      kb.addEventListener('click', function () { var f = $('snapFrame'); if (f && f.contentWindow) f.contentWindow.postMessage({ type: 'idsr-show', card: 'ks4summary' }, '*'); });
+      var pb = $('printBtn'); if (pb && pb.nextSibling) box.insertBefore(kb, pb.nextSibling); else box.appendChild(kb);
+    }
     function topbar() {
       var box = $('topbarActions'); box.textContent = '';
       if (S.mode === null) return;
@@ -6143,6 +6173,7 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
         }
         box.appendChild(el('span', { class: 'status-pill published', text: S.pub && S.pub.is_current ? 'Current' : 'Historical (not current)' }));
       }
+      ks4Sync();
     }
     function outOfSequence() {
       if (!S.cand) return null; var latest = null; S.pubs.forEach(function (p) { var rd = p.release_date ? String(p.release_date).slice(0, 10) : null; if (!p.retracted && !p.removed && rd && (!latest || rd > latest)) latest = rd; });
@@ -6227,7 +6258,7 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
       var wrap = $('frameWrap'); wrap.style.display = 'block'; wrap.textContent = '';
       var f = el('iframe', { id: 'snapFrame', title: kind === 'soap' ? 'IDSR SOAP on a Page' : 'IDSR Dashboard', sandbox: 'allow-scripts allow-modals' });
       f.addEventListener('load', function () { if (f.__shown) return; f.__shown = true; if (!S.dashboardAllowed) f.contentWindow.postMessage({ type: 'idsr-flags', dashboard: false }, '*'); postShow(f); });
-      S.shownHtml = html; var pf0 = $('printFrame'); if (pf0 && pf0.parentNode) pf0.parentNode.removeChild(pf0);
+      S.shownHtml = html; ks4Sync(); var pf0 = $('printFrame'); if (pf0 && pf0.parentNode) pf0.parentNode.removeChild(pf0);
       f.srcdoc = html; wrap.appendChild(f); return f;
     }
     win.addEventListener('message', function (e) {
