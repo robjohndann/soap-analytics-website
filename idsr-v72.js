@@ -487,6 +487,7 @@
     ['supportStaffRatio', /^The proportion of education support staff relative to teaching staff was in the (lowest|highest) (\d+)% in (\d{4})\.$/i, function (m) { return { end: m[1].toLowerCase(), pct: +m[2], year: m[3] }; }],
     ['teacherSickness', /^The percentage of teachers with at least one period of sickness absence was significantly (above|below) national in: (.+)\.$/i, function (m) { return { direction: m[1].toLowerCase(), years: m[2] }; }],
     ['teacherAbsenceDays', /^There is nothing to highlight for days lost to teacher absence \((\d+) days?\) in (\d{4}\/\d{2})\.$/i, function (m) { return { days: +m[1], year: m[2], highlight: false }; }],
+    ['teacherAbsenceDays', /^(\d+) days? on average (?:were|was) lost to teacher sickness absence in (\d{4}\/\d{2})\. This was in the (highest|lowest) (\d+)% nationally\.$/i, function (m) { return { days: +m[1], year: m[2], highlight: true, end: m[3].toLowerCase(), pct: +m[4] }; }],
     ['vacantPosts', /^At the time of the (\w+ \d{4}) census, there (?:were|was) no full-time vacant teacher posts in the school\.$/i, function (m) { return { census: m[1], count: 0 }; }],
     ['vacantPosts', /^At the time of the (\w+ \d{4}) census, there (?:were|was) (\d+) full-time vacant teacher posts? in the school\.$/i, function (m) { return { census: m[1], count: +m[2] }; }],
     ['staffTurnover', /^There is nothing to highlight for staff turnover\.$/i, function () { return { highlight: false }; }]
@@ -4960,7 +4961,7 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
   // ───────────── V75 Rev 3: additional concerns flagged by the source IDSR ─────────────
   // Official, adverse source judgements that SOAP cannot put into its numerical rankings. They are listed SEPARATELY from the ranked Areas for Improvement and are never counted in the ranked figures.
   // Included: (1) a judgement with no usable national figure to rank (verdict-only subject table, destination verdict, retention highlight); (2) an adverse judgement in an EARLIER year of a measure whose latest year is not adverse (always labelled as earlier, never as current).
-  // Not included: anything the source itself calls non-significant ("Below (non-sig)"), "Close to average" judgements, 2021/22, and anything already ranked (a rankable measure is either in the ranked lists or not adverse in its latest year).
+  // Not included: anything the source itself calls non-significant ("Below (non-sig)") unless it is an adverse rating kept out of the ranking by the cohort or entries rule (listed with its reason), "Close to average" judgements, 2021/22, and anything already ranked (a rankable measure is either in the ranked lists or not adverse in its latest year).
   function adverseOfficial(c, nt, lb) {
     if (!c || c.num == null) return false;
     if (nt.dest) return Soap.rateDest(c.officialRaw, lb).band === 'urgent';
@@ -5026,7 +5027,7 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
   }
   function concernsPanel(list) {
     var shown = list.slice(0, 8), rest = list.slice(8);
-    return '<div class="exec-panel concerns-panel" id="sub-concerns"><h3 aria-level="2">&#9873; Additional concerns flagged by the source IDSR</h3><div class="exec-count">Official source judgements that SOAP cannot put into its numerical rankings (no national figure, verdict-only tables without pupil counts, or an earlier year). Shown separately from the ranked Areas for Improvement and not counted in the figures above. Judgements the source itself marks non-significant are not listed. ' +
+    return '<div class="exec-panel concerns-panel" id="sub-concerns"><h3 aria-level="2">&#9873; Additional concerns flagged by the source IDSR</h3><div class="exec-count">Official source judgements that SOAP cannot put into its numerical rankings (no national figure, verdict-only tables without pupil counts, or an earlier year). Shown separately from the ranked Areas for Improvement and not counted in the figures above. Judgements the source itself marks non-significant are not listed, except an adverse rating that SOAP keeps out of the ranking only because the cohort is under 20 pupils or the measure is entries-based; those are listed with the reason shown. ' +
       'Each is the source’s own wording, not a SOAP rating.</div>' +
       (list.length ? shown.map(concernItem).join('') + (rest.length ? '<details class="more-concerns"><summary>Show ' + rest.length + ' more</summary>' + rest.map(concernItem).join('') + '</details>' : '') : '<div class="exec-item muted">No additional concerns: the source IDSR contains no adverse official judgement that SOAP cannot rank.</div>') + '</div>';
   }
