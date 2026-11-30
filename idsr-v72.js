@@ -167,7 +167,7 @@
     if (!raw) return null;
     if ((m = /^(\d{4})$/.exec(raw))) { var y = parseInt(m[1], 10); return { label: raw, year: (y - 1) + '/' + String(y).slice(-2), startYear: y - 1, kind: 'annual', n: null }; }
     if ((m = /^(\d{4})\/(\d{2})\s*\((\d+)\s+half\s+terms?\)$/i.exec(raw))) return { label: raw, year: m[1] + '/' + m[2], startYear: parseInt(m[1], 10), kind: 'daily', n: parseInt(m[3], 10) };
-    // V77-07 A4: DfE's '2025/26 (full year)' is the daily-attendance figure for the whole year to date. It is DAILY (never annual/termly) and sorts after every partial-year '(N half terms)' period (n=6).
+    // V77-07 A4 / V89: DfE's '2025/26 (full year)' is the daily-attendance collection for the whole year (earlier IDSRs labelled it '(N half terms)', year to date). It is DAILY (never annual/termly: operational data, single year, not ranked) and sorts after every partial-year '(N half terms)' period (n=6).
     if ((m = /^(\d{4})\/(\d{2})\s*\(full\s+year\)$/i.exec(raw))) return { label: raw, year: m[1] + '/' + m[2], startYear: parseInt(m[1], 10), kind: 'daily', n: 6 };
     if ((m = /^(\d{4})\/(\d{2})\s*\((\d+)\s+terms?\)$/i.exec(raw))) { var n = parseInt(m[3], 10); return { label: raw, year: m[1] + '/' + m[2], startYear: parseInt(m[1], 10), kind: n >= 3 ? 'annual' : 'termly', n: n }; }
     if ((m = /^(\d{4})\/(\d{2})$/.exec(raw))) return { label: raw, year: raw, startYear: parseInt(m[1], 10), kind: 'annual', n: null };
@@ -4546,7 +4546,7 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
 })(typeof self !== 'undefined' ? self : this, function (Core, Soap, X, Snap, LOGO) {
   'use strict';
 
-  var DASH_VERSION = '87.0.0';
+  var DASH_VERSION = '89.0.0';
   var esc = X.esc, SI = Snap._internals;
   var ORDER = ['exceptional', 'strong', 'expected', 'attention', 'urgent'];
   var LABEL = { exceptional: 'Exceptional', strong: 'Strong Standard', expected: 'Expected Standard', attention: 'Needs Attention', urgent: 'Urgent Improvement' };
@@ -4614,10 +4614,11 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
   function valueTables(model, V, AT, PRIM) {
     var T = [];
     function add(page, key, nt, o) { T.push({ page: page, key: key, nt: nt, o: o || {} }); }
+    function dailyTitle(Vx) { var cs = (Vx.attendance.daily.cols || []), full = cs.length > 0 && cs.every(function (c) { return /\(full\s+year\)\s*$/i.test(c.label || ''); }); return (full ? 'Daily attendance' : 'In-year: daily attendance') + ' (periods as labelled)'; }   // V89-2: a full-year daily collection is not 'in-year'
     if (PRIM) {   // V83: a primary-school Dashboard has the whole-school attendance tables and the primary tables only (no key stage 4, post-16, destinations or subject tables)
       add('attendance', 'annual', attNorm(V.attendance.annual, true), { title: 'Annual (full academic years)', anchor: 'sub-attendance-annual' });
       if (V.attendance.termly.rows.length) add('attendance', 'termly', attNorm(V.attendance.termly, false), { title: 'In-year: termly (periods as labelled)', sub: 'Not annual. Not comparable with full-year figures.', anchor: 'sub-attendance-termly' });
-      if (V.attendance.daily.rows.length) add('attendance', 'daily', attNorm(V.attendance.daily, false), { title: 'In-year: daily attendance (periods as labelled)', sub: 'FSM here = currently eligible; the annual and termly series use FSM6.', anchor: 'sub-attendance-daily' });
+      if (V.attendance.daily.rows.length) add('attendance', 'daily', attNorm(V.attendance.daily, false), { title: dailyTitle(V), sub: 'FSM here = currently eligible; the annual and termly series use FSM6.', anchor: 'sub-attendance-daily' });
       primaryTables(model, true).forEach(function (t) { T.push(t); });
       return T;
     }
@@ -4626,7 +4627,7 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
     add('destinations', 'main', destNorm(V.destinations), { dest: true });
     add('attendance', 'annual', attNorm(V.attendance.annual, true), { title: 'Annual (full academic years)', anchor: 'sub-attendance-annual' });
     if (V.attendance.termly.rows.length) add('attendance', 'termly', attNorm(V.attendance.termly, false), { title: 'In-year: termly (periods as labelled)', sub: 'Not annual. Not comparable with full-year figures.', anchor: 'sub-attendance-termly' });
-    if (V.attendance.daily.rows.length) add('attendance', 'daily', attNorm(V.attendance.daily, false), { title: 'In-year: daily attendance (periods as labelled)', sub: 'FSM here = currently eligible; the annual and termly series use FSM6.', anchor: 'sub-attendance-daily' });
+    if (V.attendance.daily.rows.length) add('attendance', 'daily', attNorm(V.attendance.daily, false), { title: dailyTitle(V), sub: 'FSM here = currently eligible; the annual and termly series use FSM6.', anchor: 'sub-attendance-daily' });
     add('disadvantaged', 'main', flat(V.gcseDisadv), { title: 'GCSE headline measures — disadvantaged pupils (against the national disadvantaged figure)' });
     var gapRows = V.gap.gcse.rows.filter(function (r) { return r.group === 'Disadvantaged' && r.present !== false; });
     if (gapRows.length) add('disadvantaged', 'gap', { cols: V.gap.gcse.cols.map(colLabel), rows: gapRows.map(function (r, i) { return { type: 'row', idx: i, label: r.section, unit: r.unit || '', kind: r.kind, lowerBetter: !!r.lowerBetter, cells: r.cells, src: r }; }), gap: true, nat3: false, noAvg: true },
@@ -4905,7 +4906,8 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
     var d = describe(it), s = it.row.src || {};
     return (d.group + '|' + (s.measure || d.measure)).toLowerCase();
   }
-  function colStart(it, i) { return startYearOf(it.tb.nt.cols[i]); }
+  // V89-1: a destination column is labelled by LEAVERS' year ('2022 leavers'); those pupils completed in the PREVIOUS academic year (2021/22), so for the 2022/23-onwards rule the academic year of completion is the label year minus one. Applies equally to After KS4 and After 16-18. Data, tables, 3-year averages and national comparators are unchanged (they use the label as published).
+  function colStart(it, i) { var y = startYearOf(it.tb.nt.cols[i]); return (it.tb.nt.dest && y != null) ? y - 1 : y; }
   function pupilCountOk(c) { return !!c && c.num != null && c.nKind === 'pupils' && typeof c.n === 'number' && c.n >= MIN_COHORT; }
   /** V77-07 A4: why a rated measure is not entered in the Strengths / Areas for Improvement ranking (shown to the reader under Additional concerns when the rating is adverse). */
   function unrankedReason(c) {
@@ -4978,15 +4980,16 @@ return {BASIS,compose,yr,dir,TARGET,CEILING,materialTip,DECLINE_MIN_NORM};
     var unrankedBy = {}; (phaseFn ? [] : (A.unranked || [])).forEach(function (u) { unrankedBy[rankKey(u.g.it)] = u; });   // V77-07 A4: adverse ratings that the cohort rule keeps out of the ranking are listed here instead, never dropped
     rowsAll(tables).filter(function (it) { return it.tb.key !== 'gap'; }).forEach(function (it) {
       var r = it.row, li = latestIdx(r); if (li < 0) return;
-      var inYear = it.tb.key === 'termly' || it.tb.key === 'daily' || it.tb.key === 'r3' || it.tb.key === 'r2', isR3 = it.tb.key === 'r3' || it.tb.key === 'r2';   // part-year figures are never ranked; an adverse one is still listed, labelled as in-year
+      var inYear = it.tb.key === 'termly' || it.tb.key === 'daily' || it.tb.key === 'r3' || it.tb.key === 'r2', isR3 = it.tb.key === 'r3' || it.tb.key === 'r2';
+      var fullYearDaily = it.tb.key === 'daily' && /\(full\s+year\)\s*$/i.test(String(it.tb.nt.cols[li]));   // V89-2: the November exemplar labels the daily collection '(full year)'; wording only, it remains unranked   // part-year figures are never ranked; an adverse one is still listed, labelled as in-year
       var key = rankKey(it) + (inYear ? '|in-year' : ''); if (seen[key] || (!inYear && rankedAdverse[key])) return;
       var d = describe(it), cols = it.tb.nt.cols, lc = r.cells[li], lb = r.lowerBetter, nt = it.tb.nt;
       var ur = !inYear ? unrankedBy[key] : null;
       if (adverseOfficial(lc, nt, lb) || ur) {
         var hasNat = lc.nat && lc.nat.num != null && !lc.nat.est;
         seen[key] = 1;
-        out.push({ key: key, kind: 'current', measure: d.measure, group: d.group, year: (inYear ? String(cols[li]).replace(/\s*\(\d+\s+half\s+terms?\)\s*$/i, '') : cols[li]) + (isR3 ? ' (DfE published ' + it.tb.nt.rolling + ' average)' : inYear ? ' (in-year, part of a year)' : ''), judgement: lc.officialRaw || (ur ? LABEL[ur.g.band] : ''), phase: PH(it),
-          why: ur ? ur.reason : isR3 ? 'DfE’s published ' + it.tb.nt.rolling + ' figure, not a single year, so it is never ranked' : inYear ? 'in-year figure for part of the year, not an annual result, so it is never ranked' : !hasNat ? 'no national figure is published to rank it against' + (lb ? ' (for this measure, higher than national is worse)' : '') : 'not entered in the numerical ranking (no banding threshold for this measure, or another table’s figures for the same measure and pupil group are ranked instead)',
+        out.push({ key: key, kind: 'current', measure: d.measure, group: d.group, year: (inYear ? String(cols[li]).replace(/\s*\(\d+\s+half\s+terms?\)\s*$/i, '') : cols[li]) + (isR3 ? ' (DfE published ' + it.tb.nt.rolling + ' average)' : inYear ? (fullYearDaily ? ' (daily attendance collection)' : ' (in-year, part of a year)') : ''), judgement: lc.officialRaw || (ur ? LABEL[ur.g.band] : ''), phase: PH(it),
+          why: ur ? ur.reason : isR3 ? 'DfE’s published ' + it.tb.nt.rolling + ' figure, not a single year, so it is never ranked' : inYear ? (fullYearDaily ? 'daily attendance collection figure for the whole year (operational data, a single year), not an annual statistic, so it is never ranked' : 'in-year figure for part of the year, not an annual result, so it is never ranked') : !hasNat ? 'no national figure is published to rank it against' + (lb ? ' (for this measure, higher than national is worse)' : '') : 'not entered in the numerical ranking (no banding threshold for this measure, or another table’s figures for the same measure and pupil group are ranked instead)',
           go: it.page, chart: isR3 ? null : it.chid });
         return;
       }
