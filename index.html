@@ -324,7 +324,7 @@
 
 <div id="idsrSoap">
   <div>
-    <img src="images/idsr-soap-screenshot.png" alt="IDSR SOAP" class="exemplar-img" style="width:100%;height:auto;border-radius:12px;border:1px solid rgba(61,207,184,0.25);display:block;">
+    <iframe id="idsrSoapFrame" title="SOAP Analytics IDSR SOAP Demonstration (Ofsted secondary exemplar, 27 November 2026)" style="width:100%;max-width:1300px;height:400px;margin:0 auto;display:block;border:1px solid rgba(61,207,184,0.25);border-radius:12px;background:#fff;"></iframe>
     <div class="exemplar-controls">
       <span class="exemplar-label">SOAP Analytics — IDSR SOAP</span>
       <a class="close-link" onclick="closeIdsrSoap();">↑ Close</a>
@@ -547,9 +547,26 @@
     e.preventDefault();
     document.getElementById('idsrMenu').classList.remove('open');
     var el = document.getElementById('idsrSoap');
+    // The IDSR SOAP demonstration is the V89 static A3 page generated from Ofsted's official secondary exemplar (27 November 2026); a standalone file with no sign-in or database access.
+    var fr = document.getElementById('idsrSoapFrame');
+    if (!fr.getAttribute('src')) fr.src = 'idsr-exemplar-soap.html';
     el.classList.add('active');
     setTimeout(function() { el.scrollIntoView({behavior:'smooth'}); }, 50);
   }
+
+  // Fit the frame to the A3 page it shows (the page scales itself to the frame width), capped at the window height.
+  function fitIdsrSoapFrame() {
+    var fr = document.getElementById('idsrSoapFrame');
+    try {
+      var d = fr.contentDocument;
+      if (d && d.documentElement) {
+        // Whole A3 page where the window allows; otherwise the window height, so the page scrolls inside the frame and the enlarged-card view stays on screen.
+        fr.style.height = Math.max(400, Math.min(d.documentElement.scrollHeight + 2, Math.round(window.innerHeight * 0.92))) + 'px';
+      }
+    } catch (err) { /* keep the default height */ }
+  }
+  document.getElementById('idsrSoapFrame').addEventListener('load', function() { fitIdsrSoapFrame(); setTimeout(fitIdsrSoapFrame, 300); });
+  window.addEventListener('resize', function() { setTimeout(fitIdsrSoapFrame, 150); });
 
   function closeIdsrSoap() {
     document.getElementById('idsrSoap').classList.remove('active');
