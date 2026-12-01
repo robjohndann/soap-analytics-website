@@ -1609,11 +1609,11 @@
       btn.disabled = true;
       btn.textContent = 'Publishing…';
       const htmlContent = buildStaticSnapshotHtml();
-      const { error } = await sb.from('published_soaps').insert({
-        school_id: school.id,
-        period_label: period,
-        html_content: htmlContent
+      const { data: pubResult, error } = await sb.rpc('publish_performance_soap', {   // V91: same atomic replace-and-supersede path as soap-page.html
+        p_school_id: school.id, p_period_label: period, p_html: htmlContent,
+        p_publish_request_id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('r' + Date.now() + Math.random().toString(16).slice(2))
       });
+      window.lastPublishResult = error ? null : pubResult;
       if (error) {
         note.style.color = '#B3261E';
         note.textContent = 'Publish failed — see browser console.';

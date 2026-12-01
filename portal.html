@@ -98,6 +98,16 @@
   .support-links a { color: #3DCFB8; text-decoration: none; font-size: 14px; font-weight: 600; }
   .support-links a:hover { text-decoration: underline; }
 
+  .request-soap-btn { display:block; width:100%; margin-top:8px; padding:10px 14px; background:transparent; color:#3DCFB8; border:1px solid #3DCFB8; border-radius:8px; font-size:14px; font-weight:700; cursor:pointer; }
+  .request-soap-btn:hover { background:rgba(61,207,184,.12); }
+  .reqsoap-card { background:#fff; color:#1B2A4A; border-radius:12px; width:100%; max-width:480px; margin:16px; padding:22px 24px; box-shadow:0 12px 40px rgba(0,0,0,.35); }
+  .reqsoap-card h3 { font-size:18px; margin-bottom:6px; } .reqsoap-card p.sub { font-size:13px; color:#5A6B80; margin-bottom:14px; line-height:1.45; }
+  .reqsoap-card label { display:block; font-size:12px; font-weight:700; color:#5A6B80; margin:10px 0 4px; text-transform:uppercase; letter-spacing:.5px; }
+  .reqsoap-card select, .reqsoap-card textarea { width:100%; padding:9px 10px; border:1px solid #DCE3EA; border-radius:6px; font-size:14px; font-family:inherit; }
+  .reqsoap-card textarea { min-height:84px; resize:vertical; } .reqsoap-count { font-size:12px; color:#5A6B80; text-align:right; margin-top:2px; }
+  .reqsoap-actions { display:flex; gap:10px; justify-content:flex-end; margin-top:16px; } .reqsoap-actions button { padding:9px 18px; border-radius:6px; font-weight:700; font-size:14px; cursor:pointer; border:1px solid #0D7377; }
+  .reqsoap-actions .primary { background:#0D7377; color:#fff; } .reqsoap-actions .primary:disabled { opacity:.5; cursor:not-allowed; } .reqsoap-actions .secondary { background:#fff; color:#0D7377; }
+  #reqsoapNote { font-size:13px; font-weight:700; margin-top:12px; min-height:18px; }
   .modal-overlay {
     display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
     background: rgba(0,0,0,0.6); z-index: 1000; align-items: center; justify-content: center; padding: 0;
@@ -142,6 +152,20 @@
       <button type="button" class="modal-close" onclick="closeSoapModal();">×</button>
     </div>
     <iframe id="soapModalFrame" sandbox="allow-scripts allow-modals"></iframe>
+  </div>
+</div>
+
+<div class="modal-overlay" id="soapRequestModal" role="dialog" aria-modal="true" aria-labelledby="reqsoapTitle">
+  <div class="reqsoap-card">
+    <h3 id="reqsoapTitle">Request a Performance SOAP</h3>
+    <p class="sub">Choose the reporting period. SOAP Analytics will be notified; nothing is published until the SOAP has been prepared, and you will receive an email when it is.</p>
+    <label for="reqsoapPeriod">Reporting period</label>
+    <select id="reqsoapPeriod"></select>
+    <label for="reqsoapNoteInput">Note (optional)</label>
+    <textarea id="reqsoapNoteInput" maxlength="300" placeholder="Anything we should know, e.g. a governors' meeting date"></textarea>
+    <div class="reqsoap-count"><span id="reqsoapCount">0</span>/300</div>
+    <div id="reqsoapNote" role="status"></div>
+    <div class="reqsoap-actions"><button type="button" class="secondary" onclick="closeSoapRequest()">Close</button><button type="button" class="primary" id="reqsoapSubmit" onclick="submitSoapRequest()" disabled>Send request</button></div>
   </div>
 </div>
 
@@ -618,6 +642,59 @@
     document.getElementById('soapModalFrame').srcdoc = stripAdminBackLink(htmlContent);
     document.getElementById('soapModal').classList.add('open');
   }
+
+  // ---- V91-02: Request SOAP (Headteacher / Multi-School Leader). The server decides everything: role, MFA, package, period list, duplicates. ----
+  let REQSOAP = { schoolId: null, options: [], busy: false };
+  function reqsoapSay(msg, ok) { const n = document.getElementById('reqsoapNote'); n.style.color = ok === true ? '#0D7377' : (ok === false ? '#B3261E' : '#5A6B80'); n.textContent = msg || ''; }
+  function reqsoapErrText(error) {
+    const text = String((error && (error.message || '')) || '');
+    const m = (typeof SoapMfaGate !== 'undefined') ? SoapMfaGate.mapError(error) : { kind: 'other' };
+    if (m.kind !== 'other') return m.message;
+    if (/package_not_entitled/.test(text)) return 'Your school\u2019s package does not include the Performance SOAP.';
+    if (/invalid_period/.test(text)) return 'That reporting period is not available to request.';
+    if (/not permitted|not signed in/.test(text)) return 'You do not have permission to request a SOAP for this school.';
+    if (/longer than 300/.test(text)) return 'Please shorten your note to 300 characters or fewer.';
+    return 'The request could not be sent. Please try again, or contact SOAP Analytics support.';
+  }
+  function reqsoapRefreshSubmit() {
+    const sel = document.getElementById('reqsoapPeriod'); const o = REQSOAP.options[sel.selectedIndex];
+    const open = o && o.open_request_at;
+    document.getElementById('reqsoapSubmit').disabled = REQSOAP.busy || !o || !!open;
+    if (open) reqsoapSay('A request for this period is already open (sent ' + new Date(open).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + '). Nothing more is needed.', null);
+    else if (o && o.published) reqsoapSay('A SOAP is already published for this period. You can still request a refreshed one.', null);
+    else reqsoapSay('', null);
+  }
+  async function openSoapRequest(schoolId) {
+    REQSOAP = { schoolId: schoolId, options: [], busy: false };
+    const sel = document.getElementById('reqsoapPeriod'); sel.innerHTML = ''; document.getElementById('reqsoapNoteInput').value = ''; document.getElementById('reqsoapCount').textContent = '0';
+    document.getElementById('reqsoapSubmit').disabled = true; reqsoapSay('Loading reporting periods…', null);
+    document.getElementById('soapRequestModal').classList.add('open');
+    const { data, error } = await sb.rpc('get_soap_request_options', { p_school_id: schoolId });
+    if (error) { reqsoapSay(reqsoapErrText(error), false); return; }
+    REQSOAP.options = Array.isArray(data) ? data : [];
+    if (!REQSOAP.options.length) { reqsoapSay('No reporting periods have started yet for your school, so there is nothing to request.', false); return; }
+    REQSOAP.options.forEach(o => { const opt = document.createElement('option'); opt.value = o.label; opt.textContent = o.label + (o.open_request_at ? ' — requested' : (o.published ? ' — published' : '')); sel.appendChild(opt); });
+    sel.selectedIndex = REQSOAP.options.length - 1;   // most recent started period first
+    sel.onchange = reqsoapRefreshSubmit; reqsoapRefreshSubmit();
+  }
+  function closeSoapRequest() { document.getElementById('soapRequestModal').classList.remove('open'); }
+  async function submitSoapRequest() {
+    if (REQSOAP.busy) return;
+    const sel = document.getElementById('reqsoapPeriod'); const note = document.getElementById('reqsoapNoteInput').value;
+    if (note.length > 300) { reqsoapSay('Please shorten your note to 300 characters or fewer.', false); return; }
+    REQSOAP.busy = true; document.getElementById('reqsoapSubmit').disabled = true; reqsoapSay('Sending…', null);
+    const { data, error } = await sb.rpc('request_performance_soap', { p_school_id: REQSOAP.schoolId, p_period_label: sel.value, p_note: note });
+    REQSOAP.busy = false;
+    if (error) { reqsoapSay(reqsoapErrText(error), false); reqsoapRefreshSubmit(); return; }
+    const o = REQSOAP.options[sel.selectedIndex]; if (o) o.open_request_at = new Date().toISOString();
+    if (sel.options[sel.selectedIndex]) sel.options[sel.selectedIndex].textContent = sel.value + ' — requested';
+    document.getElementById('reqsoapSubmit').disabled = true;
+    reqsoapSay(data && data.status === 'already_open' ? 'A request for this period was already open — nothing more is needed.' : 'Request sent. SOAP Analytics has been notified and you will receive an email when the SOAP is published.', true);
+    if (data && data.status === 'requested') { try { Promise.resolve(sb.functions.invoke('soap-request-notifications', { body: {} })).catch(() => {}); } catch (e) { /* the cron pass retries */ } }
+  }
+  document.addEventListener('input', function (e) { if (e.target && e.target.id === 'reqsoapNoteInput') document.getElementById('reqsoapCount').textContent = String(e.target.value.length); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSoapRequest(); });
+
   function closeSoapModal() {
     document.getElementById('soapModal').classList.remove('open');
     document.getElementById('soapModalFrame').srcdoc = '';
@@ -875,7 +952,15 @@
     // V77-06: read-only report access = a normal Viewer OR a Contributor/departmental user with the additional entitlement.
     // isViewer itself is unchanged (it still hides Data Entry and Support); the entitlement never hides forms.
     const isReportViewer = isViewer || (hasViewerEntitlement && !isHeadteacher);
-    const publishedSoaps = publishedRes.data || [];
+    // V91: a school sees ONE current SOAP per reporting period. The database already hides superseded versions from school users; this is a second guard
+    // (and keeps working if the page is ever served before the database change), keeping the newest row per period.
+    const publishedSoaps = (() => {
+      const seen = new Set();
+      return (publishedRes.data || []).filter(p => !p.superseded_at)
+        .sort((a, b) => new Date(b.published_at) - new Date(a.published_at))
+        .filter(p => { const k = String(p.period_label || '').trim().toLowerCase().replace(/\s+/g, ' '); if (seen.has(k)) return false; seen.add(k); return true; });
+    })();
+    const canRequestSoap = linkRow.role === 'Headteacher' || linkRow.role === 'multi_school_leader';   // V91-02 / D4
     const idsrUpload = idsrRes.data || null;   // V71 legacy row (kept readable for the fallback viewer only)
     const idsrPubs = (idsrPubsRes && idsrPubsRes.data) || [];
     const idsrCurrent = idsrPubs.filter(p => p.is_current)[0] || null;
@@ -964,6 +1049,7 @@
               <i class="chev" id="chev-soap">▾</i>
             </span>
           </button>
+          ${canRequestSoap ? `<button type="button" class="request-soap-btn" id="requestSoapBtn" data-school-id="${escapeHtml(linkRow.school_id)}" onclick="openSoapRequest(this.dataset.schoolId)">Request SOAP</button>` : ''}
           <div class="panel" id="panel-soap">
             ${publishedSoaps.length
               ? publishedSoaps.map((p, idx) => `
