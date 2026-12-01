@@ -177,7 +177,7 @@
   }
 
   function pdwCompletion(pdwRows) {
-    let total = 6 * 4; // Stakeholder Voice: 6 rows x 4 columns
+    let total = 7 * 4; // Stakeholder Voice: 7 rows x 4 columns (V92: Parent - Behaviour & Attitudes % added)
     total += 6 * 3; // Year 11 Destinations: 6 rows x 3 years
     total += 7 * 3; // Year 13 Destinations: 7 rows x 3 years (includes Retention Y12 to Y13 %)
     total += 6 * 3; // Enrichment & Clubs: 6 rows x 3 terms
