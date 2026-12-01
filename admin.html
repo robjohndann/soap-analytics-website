@@ -1559,6 +1559,13 @@
       'SPR1 27': 'Spring 1 2027', 'SPR2 27': 'Spring 2 2027',
       'SUM1 27': 'Summer 1 2027', 'SUM2 27': 'Summer 2 2027'
     };
+    // Period choices for the publish list: the fixed list plus every period this school has configured (name + the year of its own start date).
+    function publishPeriodLabels(schoolPeriods) {
+      const configured = (schoolPeriods || []).filter(r => r && r.period_name && r.start_date).map(r => `${r.period_name} ${String(r.start_date).slice(0, 4)}`);
+      const seen = new Set();
+      return [...Object.values(PERIOD_DISPLAY_SOAP), ...configured].filter(l => { const k = soapPeriodKey(l); if (seen.has(k)) return false; seen.add(k); return true; });
+    }
+    await refreshOpenSoapRequests();
     function guessCurrentPeriod(schoolPeriods) {
       const today = new Date();
       let current = null;
@@ -1579,8 +1586,13 @@
     // ------------------------------------------------------------------------
 
     function renderSoapFragment(s) {
-      const guessed = guessCurrentPeriod(bySchool(periodsRes.data, s.id));
+      const schoolPeriodRows = bySchool(periodsRes.data, s.id);
+      const firstReq = soapRequestsFor(s.id)[0];
+      const guessed = firstReq ? firstReq.period_label : guessCurrentPeriod(schoolPeriodRows);   // an open request pre-selects its period
+      const periodLabels = publishPeriodLabels(schoolPeriodRows);
+      const guessedKey = soapPeriodKey(guessed);
       return `
+        <div id="adminSoapReq-${s.id}">${soapRequestBadgeHtml(s.id)}</div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
           <div class="school-meta">Live School on a Page</div>
           <a href="soap-page.html?school_id=${s.id}" target="_blank" style="color:#0D7377;font-weight:700;font-size:13px;text-decoration:none;">View live SOAP →</a>
@@ -1589,7 +1601,7 @@
           <div style="font-size:12px;color:#5A6B80;margin-bottom:8px;">Publish period — auto-guessed <strong>${guessed}</strong> from today's date, change if you're finishing off a previous term's data</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <select id="adminPublishPeriod-${s.id}" style="flex:1;min-width:160px;padding:8px;border:1px solid #DCE3EA;border-radius:6px;font-size:13px;">
-              ${Object.values(PERIOD_DISPLAY_SOAP).map(label => `<option${label === guessed ? ' selected' : ''}>${label}</option>`).join('')}
+              ${periodLabels.map(label => `<option${soapPeriodKey(label) === guessedKey ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}
             </select>
             <button type="button" class="save-amend-btn" style="padding:8px 16px;" data-school-name="${escapeHtml(s.name)}" onclick="adminPublishSoap('${s.id}', this.dataset.schoolName)" id="adminPublishBtn-${s.id}">Publish SOAP</button>
           </div>
@@ -2252,6 +2264,29 @@
     return html;
   }
 
+  // ---- V91-02: open Performance SOAP requests (badge in Admin SOAPs; fulfilled automatically when that period is published) ----
+  let OPEN_SOAP_REQUESTS = [];
+  const soapPeriodKey = (label) => {
+    const t = String(label || '').trim();
+    const m = /^(aut|spr|sum)\s*([12])\s+(\d{2})$/i.exec(t);
+    if (m) return ({ aut: 'autumn', spr: 'spring', sum: 'summer' })[m[1].toLowerCase()] + ' ' + m[2] + ' 20' + m[3];
+    return t.toLowerCase().replace(/\s+/g, ' ');
+  };
+  async function refreshOpenSoapRequests() {
+    try { const r = await sb.rpc('admin_list_open_soap_requests'); OPEN_SOAP_REQUESTS = (r && !r.error && Array.isArray(r.data)) ? r.data : []; }
+    catch (e) { OPEN_SOAP_REQUESTS = []; }   // tolerated if the V91 database change is not applied yet
+  }
+  const soapRequestsFor = (schoolId) => OPEN_SOAP_REQUESTS.filter(r => r.school_id === schoolId);
+  function soapRequestBadgeHtml(schoolId) {
+    const rows = soapRequestsFor(schoolId);
+    if (!rows.length) return '';
+    const roleName = (r) => r === 'multi_school_leader' ? 'Multi-School Leader' : (r || 'leader');
+    return `<div style="background:#FFF4D6;border:1px solid #F0C75E;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:13px;color:#5C4400;">
+      <strong>\ud83d\udd14 ${rows.length} open SOAP request${rows.length === 1 ? '' : 's'}</strong>
+      ${rows.map(r => `<div style="margin-top:6px;"><strong>${escapeHtml(r.period_label)}</strong> \u2014 ${escapeHtml(roleName(r.requested_role))}${r.requester_email ? ' (' + escapeHtml(r.requester_email) + ')' : ''}, ${new Date(r.requested_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}${r.note ? `<div style="margin-top:2px;white-space:pre-wrap;">\u201c${escapeHtml(r.note)}\u201d</div>` : ''}</div>`).join('')}
+      <div style="margin-top:6px;font-size:12px;">Publishing that period marks its request fulfilled automatically.</div></div>`;
+  }
+
   // Publishes a school's SOAP directly from the Admin SOAPs list, without
   // needing to click through to the live page first. Loads that school's real
   // soap-page.html in a hidden iframe (reusing all its actual snapshot logic),
@@ -2297,8 +2332,11 @@
       const ftext = fnote ? String(fnote.textContent || '') : '';
       if (/^Publish failed/i.test(ftext)) throw new Error(ftext.replace(/^Publish failed\s*[\u2014-]\s*/i, '') || 'see the browser console');
 
+      const pr = win.lastPublishResult || {};
       note.style.color = '#0D7377';
-      note.textContent = `Published "${period}" for ${schoolName} — now visible in their Headteacher's View My SOAP list.`;
+      note.textContent = `Published "${period}" for ${schoolName}${pr.replaced && pr.replaced.length ? ' \u2014 replaced the previous version (kept for your records)' : ''} \u2014 now visible in their Headteacher's View My SOAP list.${pr.requests_fulfilled ? ' The open request was marked fulfilled.' : ''}`;
+      await refreshOpenSoapRequests();
+      const badgeBox = document.getElementById(`adminSoapReq-${schoolId}`); if (badgeBox) badgeBox.innerHTML = soapRequestBadgeHtml(schoolId);
     } catch (err) {
       note.style.color = '#B3261E';
       note.textContent = 'Publish failed: ' + await mfaPublishFailText(schoolId, err);   // V82 MFA: clear MFA wording, incl. blocked hidden frames

@@ -1590,7 +1590,10 @@
 
       const select = document.getElementById('publishPeriodSelect');
       const guessed = currentPeriodLabel();
-      Object.values(PERIOD_DISPLAY).forEach(label => {
+      // V91 (D8): also offer every period the school has configured (name + the year of its own start date), so a new academic year needs no code change
+      const configuredLabels = (reportingPeriods || []).filter(r => r && r.period_name && r.start_date).map(r => `${r.period_name} ${String(r.start_date).slice(0, 4)}`);
+      const seenKeys = new Set();
+      [...Object.values(PERIOD_DISPLAY), ...configuredLabels].filter(label => { const k = label.toLowerCase().replace(/\s+/g, ' '); if (seenKeys.has(k)) return false; seenKeys.add(k); return true; }).forEach(label => {
         const opt = document.createElement('option');
         opt.value = label;
         opt.textContent = label;
@@ -1634,11 +1637,17 @@
       const mfaPre = await SoapMfaGate.evaluate(sb, { schoolId: school.id });
       if (!mfaPre.ok) { mfaFail(mfaPre.state); return; }
       const htmlContent = buildStaticSnapshotHtml();
-      const { error } = await sb.from('published_soaps').insert({
-        school_id: school.id,
-        period_label: period,
-        html_content: htmlContent
+      // V91: publish through the atomic server function. It replaces the school's current SOAP for this period (the old one is kept,
+      // superseded, for the administrator) and, if this exact click is retried after a lost answer, returns the same publication
+      // instead of creating a second one. The request id is reused only after an attempt whose outcome is unknown.
+      if (!window.__soapPublishAttempt || window.__soapPublishAttempt.period !== period || window.__soapPublishAttempt.school !== school.id) {
+        window.__soapPublishAttempt = { school: school.id, period: period, id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('r' + Date.now() + Math.random().toString(16).slice(2)) };
+      }
+      const { data: pubResult, error } = await sb.rpc('publish_performance_soap', {
+        p_school_id: school.id, p_period_label: period, p_html: htmlContent, p_publish_request_id: window.__soapPublishAttempt.id
       });
+      window.lastPublishResult = error ? null : pubResult;
+      if (!error || error.code || error.status) window.__soapPublishAttempt = null;   // a definite answer: next click is a new publication
       if (error) {
         const mfaMap = SoapMfaGate.mapError(error);
         let mfaKind = mfaMap.kind !== 'other' ? mfaMap.kind : null;
@@ -1651,7 +1660,8 @@
         console.error(error);
       } else {
         note.style.color = '#0D7377';
-        note.textContent = `Published as "${period}" — now visible in the Headteacher's View My SOAP list.`;
+        const replaced = pubResult && pubResult.replaced && pubResult.replaced.length;
+        note.textContent = `Published as "${period}"${replaced ? ' — replaced the previous version for this period' : ''} — now visible in the Headteacher's View My SOAP list.`;
       }
       btn.disabled = false;
       btn.textContent = 'Publish SOAP';
