@@ -49,18 +49,59 @@
   <p id="emptyStateBody">Checking your access and fetching the latest IDSR upload.</p>
 </div>
 <div id="frameWrap"></div>
-<script src="idsr-v72.js?v=89.0.0-da2d45c7"></script>
+<script src="idsr-lite.js?v=90.0.0-a5ece6e0"></script>
 <script>
-// Same project and publishable key as V71 (unchanged). All V72 logic lives in idsr-v72.js.
+// Same project and publishable key as V71 (unchanged). V90: schools run idsr-lite.js; administrators run the private engine (see startViewer).
 const SUPABASE_URL = 'https://caopycszjzrmwhxxvtpx.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_2CTGR0PKyRPpSk59lcr3sA_hvvUDX97';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 // V82 MFA gate. The server decides (SoapMfaGate), judged for the school in the address. NOTHING is fetched (session aside) until it passes:
 // the viewer (admins / school_users / schools / publications / storage) is only started afterwards. UI routing only; RLS and the guarded
 // functions remain the security boundary. Inside an iframe (Admin IDSR hidden publish frame) the gate never redirects: the ready flag is
-// set so the parent fails fast, and publishIdsr is never defined. idsr-v72.js (parsing, calculations, rendering) is unchanged.
+// set so the parent fails fast, and publishIdsr is never defined. The IDSR engine (parsing, calculations, rendering) is unchanged and is now private.
 (async function () {
   var READY = 'idsrSoapReady';
+  /*ENGINE-PIN*/const ENGINE_PIN = {"bucket":"idsr-engine","object":"idsr-engine-90.0.0-df5bf29f.js","sha256":"df5bf29f2501ed4ed97a652fbec6e20029b8b0f963c7e7b0a27d103b2cab129a","version":"90.0.0","api":1};/*END-ENGINE-PIN*/
+  // V90 engine loader. Administrators run the private engine (read from the private idsr-engine bucket; the database refuses everyone except
+  // administrators on an authenticator-verified (aal2) session). Everyone else runs the public viewer, which can only show frozen publications and
+  // never requests the engine. Any failure for an administrator stops here: there is no fallback and nothing is opened or published.
+  function EngineError(code) { this.code = code; }
+  async function loadEngine() {
+    if (!(window.crypto && window.crypto.subtle)) throw new EngineError('no_crypto');
+    var dl = await sb.storage.from(ENGINE_PIN.bucket).download(ENGINE_PIN.object);
+    if (!dl || dl.error || !dl.data) throw new EngineError('denied');
+    var buf = await dl.data.arrayBuffer();
+    var hex = Array.prototype.map.call(new Uint8Array(await window.crypto.subtle.digest('SHA-256', buf)), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+    if (hex !== ENGINE_PIN.sha256) throw new EngineError('integrity');
+    var url = URL.createObjectURL(new Blob([buf], { type: 'text/javascript' }));
+    try {
+      await new Promise(function (res, rej) { var s = document.createElement('script'); s.onload = res; s.onerror = function () { rej(new EngineError('load')); }; s.src = url; document.head.appendChild(s); });
+    } finally { URL.revokeObjectURL(url); }
+    var m = window.IdsrEngineMeta;
+    if (!m || m.api !== ENGINE_PIN.api || m.version !== ENGINE_PIN.version) throw new EngineError('version');
+    if (!window.IdsrViewer || window.IdsrViewer.LITE || typeof window.IdsrViewer.boot !== 'function') throw new EngineError('shape');
+  }
+  function engineFailed(e) {
+    var code = e && e.code ? e.code : 'error';
+    var msg = code === 'denied' ? 'The IDSR engine could not be opened. Administrators need a sign-in verified with an authenticator code (two-step verification); please sign out, sign in again with your code and retry. Nothing was opened or published.'
+      : 'The IDSR engine could not be verified or loaded (' + code + '), so nothing was opened or published. Please contact SOAP Analytics support.';
+    window.__idsrEngineStatus = { mode: 'failed', code: code };
+    window.publishIdsr = function () { return Promise.reject(new Error(msg)); };
+    window[READY] = true;
+    show('IDSR engine unavailable', msg);
+  }
+  async function startViewer(kind) {
+    var admin = false;
+    try {
+      var r = await sb.auth.getSession(), session = r && r.data && r.data.session;
+      if (session) { var a = await sb.from('admins').select('auth_user_id').eq('auth_user_id', session.user.id).maybeSingle(); admin = !!(a && a.data); }
+    } catch (e) { admin = false; }
+    if (admin) {
+      try { await loadEngine(); } catch (e) { engineFailed(e); return; }
+      window.__idsrEngineStatus = { mode: 'engine', object: ENGINE_PIN.object };
+    } else window.__idsrEngineStatus = { mode: 'lite' };
+    window.IdsrViewer.boot({ kind: kind, sb: sb });
+  }
   var MSG = {
     needs_mfa: 'Two-step verification is required for this school. Nothing was published.',
     mfa_required: 'Two-step verification is required for this school. Nothing was published.',
@@ -93,7 +134,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     else show('Security check could not be completed', 'This page could not be opened because your sign-in security could not be confirmed. Nothing has been loaded.');
     return;
   }
-  window.IdsrViewer.boot({ kind: 'soap', sb: sb });
+  await startViewer('soap');
   // V82 MFA: publication safeguard wrapper. Re-checks MFA immediately before the publish RPC (fail closed) and turns MFA refusals
   // from the server into a clear message. All original publication checks (diagnostics, tie-out, sequence, single flight) still run first-hand inside the original function.
   var orig = window.publishIdsr;
