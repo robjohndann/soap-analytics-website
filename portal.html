@@ -982,7 +982,7 @@
       <div>
         <button type="button" class="bar" id="bar-forms" onclick="toggleAccordion('forms');">
           <span class="bar-label">${formsLocked ? 'Manage Viewers' : 'SOAP Data Entry Forms'}</span>
-          <span class="bar-right"><span class="badge forms-average" id="formsAverageBadge" title="Mean of completion percentages for forms available to this user">${formsLocked ? 'Viewers' : shownForms.length ? Math.round(shownForms.reduce((sum, f) => sum + (PCT[f.key] || 0), 0) / shownForms.length) + '% average' : 'No forms assigned'}</span>
+          <span class="bar-right"><span class="badge forms-average" id="formsAverageBadge" title="Mean of completion percentages for forms available to this user">${formsLocked ? 'Viewers' : shownForms.length ? Math.min(Math.round(shownForms.reduce((sum, f) => sum + (PCT[f.key] || 0), 0) / shownForms.length), shownForms.some(f => (PCT[f.key] || 0) < 100) ? 99 : 100) + '% average' : 'No forms assigned'}</span>
             <i class="chev" id="chev-forms">▾</i>
           </span>
         </button>
