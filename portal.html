@@ -409,12 +409,11 @@
       .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
     const isResolved = thread.status === 'resolved';
 
-    const composerOrPrompt = isResolved
-      ? `<div style="background:rgba(255,255,255,0.06);border-radius:6px;padding:12px 14px;font-size:13px;color:rgba(255,255,255,0.7);">
-           This conversation is resolved.
-           <a href="#" onclick="msgLeadershipStartNew(); return false;" style="color:#3DCFB8;font-weight:700;text-decoration:none;">Start a new conversation →</a>
-         </div>`
-      : `<textarea id="msgLeadershipReplyInput" rows="3" placeholder="Type a reply…" style="width:100%;padding:10px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);background:#0D2B4E;color:#fff;font-family:inherit;font-size:14px;resize:vertical;box-sizing:border-box;"></textarea>
+    // V93 R4: schools can always reply; a reply to a resolved or archived conversation reopens it (enforced server-side).
+    const composerOrPrompt = (isResolved
+      ? `<div id="msgLeadershipReopenNote" style="background:rgba(255,255,255,0.06);border-radius:6px;padding:10px 14px;font-size:12px;color:rgba(255,255,255,0.7);margin-bottom:8px;">This conversation was marked resolved. Sending a reply will reopen it.</div>`
+      : '')
+      + `<textarea id="msgLeadershipReplyInput" rows="3" placeholder="Type a reply…" style="width:100%;padding:10px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);background:#0D2B4E;color:#fff;font-family:inherit;font-size:14px;resize:vertical;box-sizing:border-box;"></textarea>
          <div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;">
            <div id="msgLeadershipReplyNote" style="font-size:12px;font-weight:700;"></div>
            <button type="button" onclick="msgLeadershipSendReply('${thread.id}')" style="background:#3DCFB8;color:#0D2B4E;border:none;border-radius:6px;padding:9px 18px;font-size:13px;font-weight:700;cursor:pointer;">Send Reply</button>

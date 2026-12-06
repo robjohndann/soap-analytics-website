@@ -129,6 +129,33 @@
   .card { background: #fff; border: 1px solid #DCE3EA; border-radius: 10px; margin-bottom: 18px; overflow: hidden; }
   .card-head { background: #1A7A6E; color: #fff; font-size: 13px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; padding: 12px 20px; }
   .card-body { padding: 16px; overflow-x: auto; }
+  /* V93 R5: collapsible teal bars. Open by default; collapsing only hides the body (it stays in the DOM, so nothing typed is lost and Save is unaffected). */
+  .card-head[data-v93c] { cursor: pointer; position: relative; padding-right: 44px; user-select: none; }
+  .card-head[data-v93c]::after { content: '\25BE'; position: absolute; right: 18px; top: 50%; transform: translateY(-50%); transition: transform .15s; }
+  .card.v93-collapsed > .card-head[data-v93c]::after { transform: translateY(-50%) rotate(-90deg); }
+  .card.v93-collapsed > .card-body { display: none; }
+  #v93Nav { position: sticky; top: 0; z-index: 40; background: #0D2B4E; padding: 8px 14px; margin: 0 0 16px; border-radius: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+  #v93Nav a { color: #fff; text-decoration: none; font-size: 13px; font-weight: 700; padding: 7px 14px; border-radius: 6px; }
+  #v93Nav a:hover, #v93Nav a:focus-visible { background: #3DCFB8; color: #0D2B4E; outline: none; }
+  .v93-sum-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+  .v93-sum-item { border: 1px solid #DCE3EA; border-radius: 8px; padding: 12px 14px; background: #F7FAFB; }
+  .v93-sum-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: #5A6B80; }
+  .v93-sum-big { font-size: 26px; font-weight: 800; color: #0D2B4E; margin: 4px 0; }
+  .v93-sum-sub { font-size: 12px; color: #5A6B80; } .v93-sum-sub a { color: #0D7377; font-weight: 700; text-decoration: none; }
+  .v93-sum-note { font-size: 12px; color: #5A6B80; margin-top: 10px; }
+  .v93-pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 9px; }
+  .v93-btn { background: #EEF2F5; color: #0D2B4E; border: none; border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-block; margin: 0 4px 4px 0; }
+  .v93-btn.v93-go { background: #3DCFB8; } .v93-btn.v93-link { background: none; color: #0D7377; padding: 0 6px; text-decoration: underline; }
+  .v93-tablewrap { overflow-x: auto; } .v93-table td, .v93-table th { vertical-align: top; }
+  .v93-grey td { color: #8A97A6; background: #F6F8FA; } .v93-warn { background: #FFF4D6; border: 1px solid #F0C75E; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; color: #5C4400; }
+  .v93-hist { margin-top: 4px; font-size: 12px; } .v93-hist ul { margin: 4px 0 0 16px; padding: 0; }
+  .v93-secs { display: flex; flex-wrap: wrap; gap: 4px; } .v93-sec { font-size: 11px; background: #EEF2F5; border-radius: 6px; padding: 2px 7px; }
+  .v93-modal { position: fixed; inset: 0; background: rgba(13,43,78,.55); z-index: 200; display: flex; align-items: center; justify-content: center; }
+  .v93-modal-box { background: #fff; border-radius: 10px; padding: 22px 24px; max-width: 460px; width: 92%; } .v93-modal-box h3 { margin: 0 0 10px; color: #0D2B4E; }
+  .v93-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .v93-allbar { margin: 0 0 10px; text-align: right; }
+  .v93-allbar button { background: #EEF2F5; color: #0D2B4E; border: none; border-radius: 6px; padding: 5px 12px; font-size: 11px; font-weight: 700; cursor: pointer; margin-left: 8px; }
+  .card-head[data-v93c]:focus-visible { outline: 3px solid #3DCFB8; outline-offset: -3px; }
   table.grid-table { width: 100%; border-collapse: collapse; min-width: 620px; }
   table.grid-table th { background: #1B2A4A; color: #fff; font-size: 11px; text-transform: uppercase; letter-spacing: 0.3px; text-align: left; padding: 8px 10px; white-space: nowrap; }
   table.grid-table td { padding: 6px 8px; border-bottom: 1px solid #DCE3EA; font-size: 13px; vertical-align: middle; }
@@ -305,6 +332,65 @@
 
 <div id="adminAccessNotice" class="status-msg" style="margin:25px auto;max-width:750px;">Checking your access…</div>
 <div class="wrap" id="adminProtectedArea" style="display:none;">
+  <nav id="v93Nav" aria-label="Admin sections">
+    <a href="#v93SecSchools" onclick="v93Go('v93SecSchools');return false;">Schools</a>
+    <a href="#messagesSection" onclick="v93Go('messagesSection');return false;">Messages</a>
+    <a href="#v93PubsCard" onclick="v93Go('v93PubsCard');return false;">Publications</a>
+    <a href="#v93CompCard" onclick="v93Go('v93CompCard');return false;">Completion</a>
+    <a href="#v93SecTools" onclick="v93Go('v93SecTools');return false;">Tools</a>
+  </nav>
+  <div class="card" id="v93Summary" data-v93-open><div class="card-head">Summary</div><div class="card-body" id="v93SummaryBody"><div class="status-msg">Loading summary&hellip;</div></div></div>
+  <div class="page-title" id="v93SecSchools">Schools</div>
+  <div class="page-sub">Every subscribing school, organised as its own section — SOAP, IDSR, Package and Users & Access all live inside each school's card below.</div>
+  <div class="card" id="v93LiveCard"><div class="card-head">Live schools and subscriptions</div><div class="card-body" id="v93LiveBody"><div class="status-msg">Loading&hellip;</div></div></div>
+  <input type="text" id="schoolSearchBox" placeholder="Search schools by name…" style="width:100%;max-width:420px;padding:10px 14px;border:1px solid #DCE3EA;border-radius:8px;font-size:14px;margin-bottom:18px;" oninput="filterSchoolCards(this.value)">
+  <iframe id="adminPublishFrame" style="display:none;width:1px;height:1px;"></iframe>
+  <iframe id="adminIdsrSoapFrame" style="display:none;width:1px;height:1px;"></iframe>
+  <iframe id="adminIdsrFrame" style="display:none;width:1px;height:1px;"></iframe>
+  <div id="content">
+    <div class="status-msg">Checking your access…</div>
+  </div>
+
+  <div class="page-title" id="messagesSection">School Messages</div>
+  <div class="page-sub">Conversations with schools, most recent activity first, across every school.</div>
+  <div id="supportContent" style="margin-bottom:40px;">
+    <div class="status-msg">Checking your access…</div>
+  </div>
+
+
+  <div class="page-title" id="v93SecPubs">Publications</div>
+  <div class="page-sub">Performance SOAP and IDSR publications for every school, with status and quick actions. Publishing always asks you to confirm the school and period first.</div>
+  <div class="card" id="v93PubsCard"><div class="card-head">Publications overview</div><div class="card-body" id="v93PubsBody"><div class="status-msg">Loading&hellip;</div></div></div>
+
+  <div class="page-title" id="v93SecComp">Completion</div>
+  <div class="page-sub">Half-term completion for every school, using the same calculation as the school portal.</div>
+  <div class="card" id="v93CompCard"><div class="card-head">Half-term completion overview</div><div class="card-body" id="v93CompBody"><div class="status-msg">Loading&hellip;</div></div></div>
+  <div class="page-title" id="remSection">Completion Reminders</div>
+  <div class="page-sub">Email contributors who are assigned to SOAP sections below 100%. You always see exactly who will be emailed, and confirm, before anything is sent. Sent by the admin-send-completion-reminders Edge Function — not by this page directly.</div>
+  <div class="school-card" style="margin-bottom:40px; padding:20px 22px;">
+    <div class="amend-field-grid">
+      <div class="field">
+        <label>Send to</label>
+        <div style="display:flex;flex-direction:column;gap:6px;font-size:14px;">
+          <label style="font-weight:400;"><input type="radio" name="remScope" value="all" checked onchange="remScopeChanged()"> All schools</label>
+          <label style="font-weight:400;"><input type="radio" name="remScope" value="school" onchange="remScopeChanged()"> One school</label>
+        </div>
+      </div>
+      <div class="field">
+        <label for="remSchool">School</label>
+        <select id="remSchool" disabled onchange="remInvalidate()"><option value="">Loading schools…</option></select>
+      </div>
+    </div>
+    <button type="button" class="save-amend-btn" id="remPreviewBtn" style="margin-top:18px;" onclick="remPreview()">Preview Reminders</button>
+    <div id="remMsg" role="status" style="margin-top:12px; font-size:13px; font-weight:700;"></div>
+    <div id="remPreview"></div>
+    <div id="remProgress" role="status" aria-live="polite"></div>
+    <h4 style="margin:26px 0 8px;color:#1B2A4A;">Reminder history</h4>
+    <div id="remHistory"><div class="status-msg">Loading…</div></div>
+    <div id="remRunDetail"></div>
+  </div>
+
+  <div class="page-title" id="v93SecTools">Tools</div>
   <!-- V82 MFA: administrator two-step verification setting. Acts immediately through set_admin_mfa; shown only after the gate passes. -->
   <div class="card" id="adminMfaCard" style="display:none;">
     <div class="card-head">Administrator two-step verification</div>
@@ -328,22 +414,6 @@
       <div id="amfaMsg" role="status" style="font-size:12px;font-weight:700;margin-top:10px;min-height:16px;"></div>
     </div>
   </div>
-  <div class="page-title">Schools</div>
-  <div class="page-sub">Every subscribing school, organised as its own section — SOAP, IDSR, Package and Users & Access all live inside each school's card below.</div>
-  <input type="text" id="schoolSearchBox" placeholder="Search schools by name…" style="width:100%;max-width:420px;padding:10px 14px;border:1px solid #DCE3EA;border-radius:8px;font-size:14px;margin-bottom:18px;" oninput="filterSchoolCards(this.value)">
-  <iframe id="adminPublishFrame" style="display:none;width:1px;height:1px;"></iframe>
-  <iframe id="adminIdsrSoapFrame" style="display:none;width:1px;height:1px;"></iframe>
-  <iframe id="adminIdsrFrame" style="display:none;width:1px;height:1px;"></iframe>
-  <div id="content">
-    <div class="status-msg">Checking your access…</div>
-  </div>
-
-  <div class="page-title" id="messagesSection">School Messages</div>
-  <div class="page-sub">Conversations with schools, most recent activity first, across every school.</div>
-  <div id="supportContent" style="margin-bottom:40px;">
-    <div class="status-msg">Checking your access…</div>
-  </div>
-
   <div class="page-title">National Averages</div>
   <div class="page-sub">Admin-only reference statistics — not visible to schools. Fixed fields, matching exactly what the SOAP dashboard reads.</div>
   <div class="school-card" id="card-resources" style="margin-bottom:40px;">
@@ -389,30 +459,6 @@
     <div id="mslMsg" style="margin-top:12px; font-size:13px; font-weight:700;"></div>
   </div>
 
-  <div class="page-title" id="remSection">Completion Reminders</div>
-  <div class="page-sub">Email contributors who are assigned to SOAP sections below 100%. You always see exactly who will be emailed, and confirm, before anything is sent. Sent by the admin-send-completion-reminders Edge Function — not by this page directly.</div>
-  <div class="school-card" style="margin-bottom:40px; padding:20px 22px;">
-    <div class="amend-field-grid">
-      <div class="field">
-        <label>Send to</label>
-        <div style="display:flex;flex-direction:column;gap:6px;font-size:14px;">
-          <label style="font-weight:400;"><input type="radio" name="remScope" value="all" checked onchange="remScopeChanged()"> All schools</label>
-          <label style="font-weight:400;"><input type="radio" name="remScope" value="school" onchange="remScopeChanged()"> One school</label>
-        </div>
-      </div>
-      <div class="field">
-        <label for="remSchool">School</label>
-        <select id="remSchool" disabled onchange="remInvalidate()"><option value="">Loading schools…</option></select>
-      </div>
-    </div>
-    <button type="button" class="save-amend-btn" id="remPreviewBtn" style="margin-top:18px;" onclick="remPreview()">Preview Reminders</button>
-    <div id="remMsg" role="status" style="margin-top:12px; font-size:13px; font-weight:700;"></div>
-    <div id="remPreview"></div>
-    <div id="remProgress" role="status" aria-live="polite"></div>
-    <h4 style="margin:26px 0 8px;color:#1B2A4A;">Reminder history</h4>
-    <div id="remHistory"><div class="status-msg">Loading…</div></div>
-    <div id="remRunDetail"></div>
-  </div>
 
 </div>
 
@@ -979,6 +1025,284 @@
     window.location.href = 'login.html';
   }
 
+  // V93 R5: every teal bar is collapsible and starts collapsed (cards marked data-v93-open, such as the Summary, start open).
+  // State is remembered for this page session only, in memory (no browser storage), keyed by school/section + bar title, so it survives re-renders.
+  const V93_BARS = (function () {
+    const state = new Map();
+    const keyOf = h => { const sc = h.closest('.school-card[id]'); return (sc ? sc.id : '') + '|' + (h.getAttribute('data-v93-key') || h.textContent.trim().replace(/\s+/g, ' ').slice(0, 80)); };
+    function apply(card, collapsed) {
+      const h = card.querySelector(':scope > .card-head'); card.classList.toggle('v93-collapsed', collapsed);
+      if (h) h.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    }
+    function prep(root) {
+      if (!root.querySelectorAll) return;
+      root.querySelectorAll('.card > .card-head:not([data-v93c])').forEach(h => {
+        h.setAttribute('data-v93c', '1'); h.setAttribute('role', 'button'); h.setAttribute('tabindex', '0');
+        const card = h.parentElement, k = keyOf(h);
+        apply(card, state.has(k) ? state.get(k) : !card.hasAttribute('data-v93-open'));
+      });
+      const parents = new Set(); root.querySelectorAll('.card').forEach(c => { if (c.parentElement) parents.add(c.parentElement); });
+      parents.forEach(par => {
+        const cards = [...par.children].filter(c => c.classList.contains('card') && c.querySelector(':scope > .card-head'));
+        if (cards.length >= 3 && !par.querySelector(':scope > .v93-allbar')) {
+          const bar = document.createElement('div'); bar.className = 'v93-allbar';
+          bar.innerHTML = '<button type="button" data-v93-all="expand">Expand all</button><button type="button" data-v93-all="collapse">Collapse all</button>';
+          par.insertBefore(bar, cards[0]);
+        }
+      });
+    }
+    function toggle(h) { const card = h.parentElement, c = !card.classList.contains('v93-collapsed'); apply(card, c); state.set(keyOf(h), c); }
+    function setAll(par, collapsed) { [...par.children].filter(c => c.classList.contains('card')).forEach(c => { apply(c, collapsed); const h = c.querySelector(':scope > .card-head'); if (h) state.set(keyOf(h), collapsed); }); }
+    // Opens a bar (and every ancestor bar) and scrolls to it: used by navigation links, Summary figures and error handling.
+    function reveal(el, scroll) {
+      let n = el; while (n && n !== document.body) { if (n.classList && n.classList.contains('card') && n.classList.contains('v93-collapsed')) { const h = n.querySelector(':scope > .card-head'); apply(n, false); if (h) state.set(keyOf(h), false); } if (n.classList && n.classList.contains('school-card') && !n.classList.contains('open') && n.id && n.id.indexOf('card-') === 0) n.classList.add('open'); n = n.parentElement; }
+      if (scroll && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    document.addEventListener('click', e => {
+      const all = e.target.closest && e.target.closest('[data-v93-all]');
+      if (all) { setAll(all.parentElement.parentElement, all.getAttribute('data-v93-all') === 'collapse'); return; }
+      const h = e.target.closest && e.target.closest('.card > .card-head[data-v93c]');
+      if (!h || e.target.closest('select,input,button,textarea,a,option,label')) return;   // controls inside a bar keep working
+      toggle(h);
+    });
+    document.addEventListener('keydown', e => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.card > .card-head[data-v93c]')) { e.preventDefault(); toggle(e.target); }
+    });
+    // A validation error inside a collapsed bar opens it so the problem is visible.
+    document.addEventListener('invalid', e => { if (e.target && e.target.closest) reveal(e.target, false); }, true);
+    prep(document);
+    new MutationObserver(m => m.forEach(x => x.addedNodes.forEach(n => { if (n.nodeType === 1) prep(n.parentElement || n); }))).observe(document.documentElement, { childList: true, subtree: true });
+    return { reveal, prep, setAll, state };
+  })();
+
+  // =====================================================================
+  // V93 admin overview module (R1 nav + Summary, R6 live schools, R7 publications, R8 completion, R9 status, R10 quick actions).
+  // Read-only over data Admin already holds. published_soaps is read with an explicit metadata column list only (never select *,
+  // never html_content). completion-core.js is used unmodified. The fictional school (URN "999999") is excluded from every Summary
+  // headline figure and kept, with full access, in every detailed table. A school whose rows are hidden by the V82 MFA gate is
+  // shown as "MFA required to view" and never as Not live / Incomplete / Ready / no publications (safeguard S8).
+  // =====================================================================
+  const V93_TEST_URN = '999999';
+  const V93_FALLBACK_ROLES = ['Headteacher', 'Executive Headteacher', 'CEO', 'School Improvement Director', 'multi_school_leader'];
+  const V93_SOAP_PACKAGES = ['SOAP Performance Summary', 'SOAP Performance Suite'];   // PACKAGE_FEATURES soap = true
+  let V93 = { lastNote: null, ctx: null, models: [], pubs: [], pubsOk: false, pubsCapped: false, roles: V93_FALLBACK_ROLES, busy: false, token: 0 };
+  const v93Fmt = d => d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  const v93IsTest = s => String(s && s.urn || '').trim() === V93_TEST_URN;
+  function v93PeriodRank(label) {
+    const m = /^(autumn|spring|summer) (\d) (\d{4})$/.exec(soapPeriodKey(label));
+    if (!m) return 1e9;
+    const year = +m[3], term = { autumn: 0, spring: 2, summer: 4 }[m[1]] + (+m[2] - 1);
+    return (m[1] === 'autumn' ? year : year - 1) * 10 + term;
+  }
+  const V93_STATUS_STYLE = {
+    'Published': ['#E3F4EC', '#0F6B4A'], 'Update available': ['#FFF1D6', '#8A5A00'], 'Ready to publish': ['#DDF3F0', '#0B5E55'],
+    'Incomplete': ['#FBE4E2', '#8F1D16'], 'Not yet due': ['#ECEFF3', '#4A5A6E'], 'MFA required to view': ['#E8E6F5', '#3B357A'], 'Unavailable': ['#ECEFF3', '#4A5A6E']
+  };
+  const v93Pill = st => { const c = V93_STATUS_STYLE[st] || V93_STATUS_STYLE['Unavailable']; return `<span class="v93-pill" style="background:${c[0]};color:${c[1]};">${escapeHtml(st)}</span>`; };
+
+  // V82 evidence (Migration 2b tests H21-H24, H33-H36, H40-H41): for a platform administrator the database applies ONE rule to every school:
+  // satisfied at aal2, or while the administrator MFA setting is OFF and unexpired; otherwise NO school's rows are returned, whether or not
+  // that school requires MFA. The real helper reports the same rule for administrators (isAdmin), so one evaluation covers all schools.
+  // Anything else (not an administrator session, error, ended session) is judged per school and fails closed.
+  async function v93Gates(schools) {
+    if (!schools.length) return [];
+    if (typeof SoapMfaGate === 'undefined') return schools.map(() => false);
+    let first; try { first = await SoapMfaGate.evaluate(sb, { schoolId: schools[0].id }); } catch (e) { return schools.map(() => false); }
+    if (first && first.isAdmin === true) { const ok = !!first.ok; return schools.map(() => ok); }
+    return Promise.all(schools.map(async s => { try { const r = await SoapMfaGate.evaluate(sb, { schoolId: s.id }); return !!(r && r.ok); } catch (e) { return false; } }));
+  }
+  async function v93GateOk(s) { return (await v93Gates([s]))[0]; }
+
+  function v93Model(s, gateOk, env) {
+    const e = env || { ctx: V93.ctx, pubs: V93.pubs, open: OPEN_SOAP_REQUESTS };
+    const c = e.ctx, by = rows => (rows || []).filter(r => r.school_id === s.id);
+    const m = { s, test: v93IsTest(s), hidden: !gateOk, live: false, entitled: V93_SOAP_PACKAGES.includes(s.package_tier), due: null, target: null, targetLabel: null, comps: null, overall: null, status: null, current: null, history: [], openReq: false };
+    if (m.hidden) { m.status = 'MFA required to view'; return m; }
+    m.live = by(c.users).some(u => u.auth_user_id && V93.roles.includes(u.role));
+    const periods = by(c.periods), assess = by(c.assess);
+    const data = { context: by(c.context), safeguarding: by(c.safeguarding), inclusion: by(c.inclusion), curriculum: by(c.curriculum), achievement: by(c.achievement), attendance: by(c.attendance), pdw: by(c.pdw), leadership: by(c.leadership), finance: by(c.finance) };
+    const asOf = new Date();
+    const due = window.SoapCompletion.completionDuePeriods(periods, asOf);
+    const dueList = CONTEXT_PERIODS.filter(p => due.has(p));
+    m.target = dueList.length ? dueList[dueList.length - 1] : null;
+    m.targetLabel = m.target ? PERIOD_DISPLAY_SOAP_V93[m.target] : null;
+    m.comps = window.SoapCompletion.computeSectionCompletions(s, periods, assess, data, asOf);
+    m.overall = m.comps.length ? Math.round(m.comps.reduce((a, x) => a + x.pct, 0) / m.comps.length) : 0;
+    m.allDone = m.comps.length > 0 && m.comps.every(x => x.pct >= 100);
+    const rows = e.pubs.filter(p => p.school_id === s.id);
+    m.history = rows.slice().sort((a, b) => v93PeriodRank(a.period_label) - v93PeriodRank(b.period_label) || new Date(a.published_at) - new Date(b.published_at));
+    if (!m.entitled) return m;
+    if (!V93.pubsOk) { m.status = 'Unavailable'; return m; }   // publications could not be read: never guess Published/Ready
+    if (!m.target) { m.status = 'Not yet due'; return m; }
+    const key = soapPeriodKey(m.targetLabel);
+    m.current = rows.find(p => !p.superseded_at && soapPeriodKey(p.period_label) === key) || null;
+    m.openReq = e.open.some(r => r.school_id === s.id && soapPeriodKey(r.period_key || r.period_label) === key);
+    m.status = m.current ? (m.openReq ? 'Update available' : 'Published') : (m.allDone ? 'Ready to publish' : 'Incomplete');
+    return m;
+  }
+  const PERIOD_DISPLAY_SOAP_V93 = { 'AUT1 26': 'Autumn 1 2026', 'AUT2 26': 'Autumn 2 2026', 'SPR1 27': 'Spring 1 2027', 'SPR2 27': 'Spring 2 2027', 'SUM1 27': 'Summer 1 2027', 'SUM2 27': 'Summer 2 2027' };
+
+  // Called by loadAdmin with the data it already fetched.
+  async function v93Update(ctx) {
+    const tok = ++V93.token; V93.ctx = ctx;
+    try { const r = await sb.rpc('full_access_roles'); if (r && !r.error && Array.isArray(r.data) && r.data.length) V93.roles = r.data; } catch (e) { /* static list from Stage 0 */ }
+    try {
+      const r = await sb.from('published_soaps').select('id, school_id, period_label, published_at, superseded_at, superseded_by').limit(5000);
+      if (r.error) throw r.error; V93.pubs = r.data || []; V93.pubsOk = true; V93.pubsCapped = V93.pubs.length >= 5000;
+    } catch (e) { console.error('Publications metadata unavailable', e); V93.pubs = []; V93.pubsOk = false; V93.pubsCapped = false; }
+    const gates = await v93Gates(ctx.schools);
+    if (tok !== V93.token) return;   // a newer load superseded this one
+    V93.models = ctx.schools.map((s, i) => v93Model(s, gates[i]));
+    v93Render();
+  }
+  async function v93Rebuild() { if (V93.ctx) { await refreshOpenSoapRequests(); await v93Update(V93.ctx); } }
+
+  function v93Render() {
+    const M = V93.models, real = M.filter(m => !m.test), hiddenReal = real.filter(m => m.hidden);
+    // ---- Summary (999999 excluded from every figure)
+    const liveReal = real.filter(m => !m.hidden && m.live), tiers = {};
+    liveReal.forEach(m => { const t = m.s.package_tier || 'No package'; tiers[t] = (tiers[t] || 0) + 1; });
+    const reqs = OPEN_SOAP_REQUESTS.filter(r => { const s = V93.ctx.schools.find(x => x.id === r.school_id); return s && !v93IsTest(s); });
+    const ent = real.filter(m => m.entitled && !m.hidden && m.live);   // headline counts live schools only
+    const ready = ent.filter(m => m.status === 'Ready to publish').length, upd = ent.filter(m => m.status === 'Update available').length;
+    const compSchools = liveReal.filter(m => m.comps && m.target), compDone = compSchools.filter(m => m.allDone).length;
+    const link = (id, txt) => `<a href="#${id}" onclick="v93Go('${id}');return false;">${txt}</a>`;
+    const item = (id, label, big, sub) => `<div class="v93-sum-item"><div class="v93-sum-label">${label}</div><div class="v93-sum-big" id="${id}">${big}</div><div class="v93-sum-sub">${sub}</div></div>`;
+    const tierText = Object.keys(tiers).sort().map(t => `${escapeHtml(t)}: ${tiers[t]}`).join(' · ') || 'None';
+    const mfaNote = hiddenReal.length ? `<div class="v93-sum-note">${hiddenReal.length} school${hiddenReal.length === 1 ? '' : 's'} need${hiddenReal.length === 1 ? 's' : ''} two-step verification to view — figures exclude ${hiddenReal.length === 1 ? 'it' : 'them'}.</div>` : '';
+    const el = document.getElementById('v93SummaryBody');
+    if (el) el.innerHTML = `<div class="v93-sum-grid">
+      ${item('v93SumLive', 'Live schools', String(liveReal.length), `${tierText}<br>${link('v93LiveCard', 'Live schools and subscriptions →')}`)}
+      ${item('v93SumUnread', 'Unread messages', '<span id="v93SumUnreadNum">' + v93UnreadCount() + '</span>', link('messagesSection', 'Open Messages →'))}
+      ${item('v93SumReq', 'Open Request SOAP items', String(reqs.length), link('v93PubsCard', 'Publications →'))}
+      ${item('v93SumPub', 'Publications ready or with updates', String(ready + upd), `${ready} ready to publish · ${upd} update${upd === 1 ? '' : 's'} available<br>${link('v93PubsCard', 'Publications overview →')}`)}
+      ${item('v93SumComp', 'Half-term completion', `${compDone} of ${compSchools.length}`, `live schools at 100% for the latest due half-term<br>${link('v93CompCard', 'Completion overview →')}`)}
+    </div>${mfaNote}<div class="v93-sum-note">The fictional test school is not counted here; it stays available in every detailed section.</div>`;
+    // ---- R6 live schools and subscriptions
+    const live = document.getElementById('v93LiveBody');
+    if (live) live.innerHTML = `<div class="v93-tablewrap"><table class="mini-table v93-table"><thead><tr><th>School Name</th><th>Trust</th><th>Package</th><th>Joined</th><th>Live Status</th><th></th></tr></thead><tbody>${M.map(m => {
+      const st = m.hidden ? v93Pill('MFA required to view') : (m.live ? '<span class="v93-pill" style="background:#E3F4EC;color:#0F6B4A;">Live</span>' : '<span class="v93-pill" style="background:#ECEFF3;color:#4A5A6E;">Not live</span>');
+      return `<tr><td>${escapeHtml(m.s.name || '')}${m.test ? ' <span class="school-meta">(test school)</span>' : ''}</td><td>${escapeHtml(m.s.trust || '—')}</td><td>${escapeHtml(m.s.package_tier || '—')}</td><td>${v93Fmt(m.s.created_at)}</td><td>${st}</td><td><button type="button" class="v93-btn" onclick="v93OpenSchool('${m.s.id}')">View School</button></td></tr>`; }).join('')}</tbody></table></div>`;
+    // ---- R7 + R9 + R10 publications
+    const pub = document.getElementById('v93PubsBody');
+    if (pub) {
+      const idsrCur = sid => (IDSR_PUBS || []).filter(p => p.school_id === sid && p.is_current && !p.retracted && !p.removed)[0] || null;
+      const warn = V93.pubsOk ? (V93.pubsCapped ? '<div class="v93-warn">More publication records exist than could be listed here. Treat this overview as incomplete.</div>' : '') : '<div class="v93-warn">Publication records could not be read, so no Published, Ready or Update status is shown. Reload to try again.</div>';
+      pub.innerHTML = warn + `<div class="v93-tablewrap"><table class="mini-table v93-table"><thead><tr><th>School</th><th>Latest SOAP publication</th><th>Status</th><th>IDSR</th><th>Actions</th></tr></thead><tbody>${M.map(m => v93PubRow(m, idsrCur(m.s.id))).join('')}</tbody></table></div>`;
+    }
+    // ---- R8 completion
+    const comp = document.getElementById('v93CompBody');
+    if (comp) comp.innerHTML = `<div class="v93-tablewrap"><table class="mini-table v93-table"><thead><tr><th>School</th><th>Up to date as of</th><th>Overall</th><th>Sections</th></tr></thead><tbody>${M.map(m => {
+      if (m.hidden) return `<tr class="v93-grey"><td>${escapeHtml(m.s.name || '')}</td><td colspan="3">${v93Pill('MFA required to view')}</td></tr>`;
+      if (!m.live) return `<tr class="v93-grey"><td>${escapeHtml(m.s.name || '')}${m.test ? ' <span class="school-meta">(test school)</span>' : ''}</td><td colspan="3">Not live</td></tr>`;
+      const asof = m.targetLabel ? `up to date as of ${escapeHtml(m.targetLabel)}` : 'Not yet due';
+      return `<tr><td>${escapeHtml(m.s.name || '')}${m.test ? ' <span class="school-meta">(test school)</span>' : ''}</td><td>${asof}</td><td><strong>${m.overall}%</strong></td><td class="v93-secs">${m.comps.map(x => `<span class="v93-sec" title="${escapeHtml(x.section)}: ${x.filled} of ${x.total}">${escapeHtml(x.section)} ${x.pct}%</span>`).join('')}</td></tr>`; }).join('')}</tbody></table></div>`;
+    if (window.V93_BARS) V93_BARS.prep(document);
+  }
+
+  function v93PubRow(m, idsr) {
+    const name = escapeHtml(m.s.name || '') + (m.test ? ' <span class="school-meta">(test school)</span>' : '');
+    if (m.hidden) return `<tr class="v93-grey"><td>${name}</td><td colspan="4">${v93Pill('MFA required to view')}<div class="school-meta" id="v93Note-${m.s.id}" role="status" style="${V93.lastNote && V93.lastNote.id === m.s.id ? 'color:#B3261E;font-weight:700;' : ''}">${V93.lastNote && V93.lastNote.id === m.s.id ? escapeHtml(V93.lastNote.text) : ''}</div></td></tr>`;
+    const cur = m.history.filter(p => !p.superseded_at).slice(-1)[0] || null;
+    const latest = m.history.slice().sort((a, b) => new Date(b.published_at) - new Date(a.published_at))[0] || null;
+    const hist = m.history.length ? `<details class="v93-hist"><summary>${m.history.length} version${m.history.length === 1 ? '' : 's'}</summary><ul>${m.history.map(p => {
+      const sup = !!p.superseded_at; const rep = !sup && m.history.some(q => q !== p && soapPeriodKey(q.period_label) === soapPeriodKey(p.period_label) && q.superseded_at);
+      return `<li><strong>${escapeHtml(p.period_label)}</strong> — ${v93Fmt(p.published_at)} — ${sup ? 'Superseded' : (rep ? 'Republished' : 'Published')}</li>`; }).join('')}</ul></details>` : '';
+    const latestTxt = latest ? `${escapeHtml(latest.period_label)} — ${v93Fmt(latest.published_at)}` : (m.entitled ? 'None yet' : '—');
+    const status = m.entitled ? v93Pill(m.status) + (m.targetLabel ? `<div class="school-meta">for ${escapeHtml(m.targetLabel)}</div>` : '') : '<span class="school-meta">No SOAP entitlement</span>';
+    // Review fix 3: full IDSR publication history for the school (current, superseded, retracted, removed) plus direct navigation to the IDSR panel.
+    const idsrAll = (IDSR_PUBS || []).filter(x => x.school_id === m.s.id).sort((a, b) => new Date(b.published_at) - new Date(a.published_at));
+    const idsrState = x => x.removed ? 'Removed' : x.retracted ? 'Retracted' : x.is_current ? 'Current' : 'Superseded';
+    const idsrHist = idsrAll.length ? `<details class="v93-hist" data-v93-idsr-hist><summary>${idsrAll.length} IDSR publication${idsrAll.length === 1 ? '' : 's'}</summary><ul>${idsrAll.map(x => `<li><strong>${escapeHtml(x.period_label || 'IDSR')}</strong> — ${v93Fmt(x.published_at)} — ${idsrState(x)}${x.out_of_sequence ? ' (out of sequence)' : ''}</li>`).join('')}</ul></details>` : '';
+    const idsrTxt = idsrAll.length ? `${idsr ? `${escapeHtml(idsr.period_label || 'IDSR')} — ${v93Fmt(idsr.published_at)}` : '<span class="school-meta">No current IDSR</span>'}${idsrHist} <button type="button" class="v93-btn v93-link" data-v93-idsr-open="${m.s.id}" onclick="v93OpenIdsrPanel('${m.s.id}')">Open IDSR panel</button>` : '<span class="school-meta">—</span>';
+    let acts = '';
+    if (m.entitled) {
+      acts += `<a class="v93-btn" href="soap-page.html?school_id=${m.s.id}" target="_blank" rel="noopener">Preview</a> `;
+      const can = V93.pubsOk && m.targetLabel && !V93.busy;
+      if (can && m.status === 'Ready to publish') acts += `<button type="button" class="v93-btn v93-go" data-v93-pub="${m.s.id}" data-mode="publish">Publish</button>`;
+      if (can && (m.status === 'Update available' || m.status === 'Published')) acts += `<button type="button" class="v93-btn v93-go" data-v93-pub="${m.s.id}" data-mode="republish">Republish</button>`;
+    }
+    return `<tr><td>${name}</td><td>${latestTxt}${hist}</td><td>${status}</td><td>${idsrTxt}</td><td>${acts || '<span class="school-meta">—</span>'}<div class="school-meta" id="v93Note-${m.s.id}" role="status" style="${V93.lastNote && V93.lastNote.id === m.s.id ? 'color:' + (V93.lastNote.ok ? '#0D7377' : '#B3261E') + ';font-weight:700;' : ''}">${V93.lastNote && V93.lastNote.id === m.s.id ? escapeHtml(V93.lastNote.text) : ''}</div></td></tr>`;
+  }
+
+  function v93UnreadCount() {
+    const test = new Set((V93.ctx ? V93.ctx.schools : []).filter(v93IsTest).map(s => s.id));
+    return (MSG_THREADS || []).filter(t => t && t.unread_by_admin && !msgIsArchived(t) && !test.has(t.school_id)).length;
+  }
+  function v93RefreshSummaryUnread() { const e = document.getElementById('v93SumUnreadNum'); if (e) e.textContent = String(v93UnreadCount()); }
+
+  function v93Go(id) { const t = document.getElementById(id); if (t) V93_BARS.reveal(t, true); }
+  // Opens the school card, selects the "SOAP & IDSR" group and the IDSR SOAP tab (the panel that holds the publication list), using the existing tab controls.
+  function v93OpenIdsrPanel(id) {
+    v93OpenSchool(id);
+    const gb = Array.from(document.querySelectorAll('#groups-' + id + ' .tab-btn')).find(b => /'soapidsr'/.test(b.getAttribute('onclick') || ''));
+    if (gb) gb.click();
+    const tb = document.querySelector('#tabs-' + id + " .tab-btn[onclick*=\"'idsrsoap'\"]");
+    if (tb) tb.click();
+    const pn = document.getElementById('panel-' + id + '-idsrsoap'); if (pn && pn.scrollIntoView) pn.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function v93OpenSchool(id) { const c = document.getElementById('card-' + id); if (!c) return; const s = document.getElementById('schoolSearchBox'); if (s && s.value) { s.value = ''; filterSchoolCards(''); } c.classList.add('open'); c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+
+  // ---- R10: Publish / Republish with a mandatory confirmation; one at a time; no batch.
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-v93-pub]'); if (!b || V93.busy) return;
+    v93ConfirmPublish(b.getAttribute('data-v93-pub'), b.getAttribute('data-mode'));
+  });
+  // Review fix 1: the dialog binds the exact school, period, status and current publication that were on screen; publishing proceeds only if the
+  // freshly re-read state still matches them (checked again inside adminPublishSoap, immediately before the publish call).
+  function v93ConfirmPublish(schoolId, mode) {
+    if (V93.busy || SOAP_PUBLISH_LOCK) return;
+    const m = V93.models.find(x => x.s.id === schoolId); if (!m || m.hidden || !m.entitled || !m.targetLabel || !m.status) return;
+    if (mode === 'publish' && m.status !== 'Ready to publish') return;
+    if (mode === 'republish' && !m.current) return;
+    const bound = { schoolId, name: m.s.name, period: m.targetLabel, key: soapPeriodKey(m.targetLabel), mode, status: m.status, currentId: m.current ? m.current.id : null, openReq: !!m.openReq };
+    const replaces = !!bound.currentId;
+    const old = document.getElementById('v93Confirm'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'v93Confirm'; d.className = 'v93-modal'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = `<div class="v93-modal-box"><h3>${replaces ? 'Republish' : 'Publish'} SOAP</h3>
+      <p><strong>School:</strong> ${escapeHtml(bound.name)}${m.test ? ' (test school)' : ''}<br><strong>Period:</strong> ${escapeHtml(bound.period)}</p>
+      <p>${replaces ? 'This replaces the current SOAP for this period. The previous version is kept and shown as Superseded.' : 'This is a new publication for this period.'}</p>
+      <p class="school-meta">Notification emails follow the existing publication-notification rules.</p>
+      <div class="v93-modal-actions"><button type="button" class="v93-btn" id="v93CancelPub">Cancel</button><button type="button" class="v93-btn v93-go" id="v93OkPub">${replaces ? 'Republish' : 'Publish'}</button></div></div>`;
+    document.body.appendChild(d);
+    document.getElementById('v93CancelPub').onclick = () => d.remove();
+    document.getElementById('v93OkPub').onclick = async () => { d.remove(); await v93DoPublish(bound); };
+    document.getElementById('v93OkPub').focus();
+  }
+
+  // Re-reads everything the status depends on for ONE school and rebuilds its model. Throws if anything cannot be read.
+  async function v93FreshModel(schoolId) {
+    const tables = { periods: 'reporting_periods', assess: 'assessment_setup', context: 'context_data', safeguarding: 'safeguarding_data', inclusion: 'inclusion_data', curriculum: 'curriculum_data', achievement: 'achievement_data', attendance: 'attendance_data', pdw: 'pdw_data', leadership: 'leadership_governance_data', finance: 'finance_data', users: 'school_users' };
+    const ctx = {};
+    const sr = await sb.from('schools').select('*').eq('id', schoolId); if (sr.error || !(sr.data || []).length) throw new Error('school could not be re-read');
+    await Promise.all(Object.entries(tables).map(async ([k, n]) => { const r = await sb.from(n).select('*').eq('school_id', schoolId); if (r.error) throw new Error(n + ' could not be re-read'); ctx[k] = r.data || []; }));
+    const pr = await sb.from('published_soaps').select('id, school_id, period_label, published_at, superseded_at, superseded_by').eq('school_id', schoolId); if (pr.error) throw new Error('publications could not be re-read');
+    const op = await sb.rpc('admin_list_open_soap_requests'); if (op.error) throw new Error('open requests could not be re-read');
+    const school = sr.data[0];
+    return v93Model(school, await v93GateOk(school), { ctx, pubs: pr.data || [], open: op.data || [] });
+  }
+  // Returns '' when the live state still equals what was confirmed, otherwise the reason (never throws).
+  async function v93Revalidate(b) {
+    let f; try { f = await v93FreshModel(b.schoolId); } catch (e) { return 'The current state could not be re-checked (' + e.message + ').'; }
+    if (f.hidden) return 'This school now needs two-step verification to view.';
+    if (!f.entitled || !f.targetLabel) return 'This school no longer has a publishable period.';
+    if (soapPeriodKey(f.targetLabel) !== b.key) return 'The period due for this school changed since you confirmed (now ' + f.targetLabel + ').';
+    const cur = f.current ? f.current.id : null;
+    if (cur !== b.currentId) return 'This school’s published SOAP changed since you confirmed.';
+    if (f.status !== b.status || !!f.openReq !== b.openReq) return 'The status changed since you confirmed (now "' + f.status + '").';
+    if (b.mode === 'publish' && f.status !== 'Ready to publish') return 'The school is no longer ready to publish.';
+    return '';
+  }
+  async function v93DoPublish(b) {
+    if (V93.busy || SOAP_PUBLISH_LOCK) { V93.lastNote = { id: b.schoolId, ok: false, text: 'Another SOAP publication is in progress. Nothing was published.' }; v93Render(); return; }
+    V93.busy = true; v93Render();
+    try {
+      const out = await adminPublishSoap(b.schoolId, b.name, b.period, { verify: true, revalidate: () => v93Revalidate(b) });
+      V93.lastNote = { id: b.schoolId, ok: !!(out && out.ok), text: (out && out.message) || '' };
+    } catch (err) { V93.lastNote = { id: b.schoolId, ok: false, text: 'Publish failed: ' + (err && err.message || err) };
+    } finally { V93.busy = false; await v93Rebuild(); }
+  }
+
   function toggleCard(id) {
     document.getElementById('card-' + id).classList.toggle('open');
   }
@@ -1053,6 +1377,8 @@
   let MSG_THREADS = [];
   let MSG_ALL_MESSAGES = [];
   let MSG_SCHOOLS_REF = [];
+  let MSG_VIEW = 'active'; // V93 R4: 'active' | 'archived'
+  const msgIsArchived = t => !!(t && t.archived_at);
   // V72 RC-2: IDSR state shared by the page loader and the global publish/import handlers
   let IDSR_UPLOADS = [], IDSR_SUBS = [], IDSR_PUBS = [], IDSR_SCHOOLS = [];
   const idsrUploadFor = (id) => IDSR_UPLOADS.find(u => u.school_id === id) || null;   // V71 legacy row
@@ -1529,7 +1855,10 @@
       Promise.resolve(sb.from('school_viewer_access').select('*')).then(r => r, () => ({ data: null }))
     ]);
 
-    const schools = schoolsRes.data || [];
+    // V93 R3: schools A-Z by name (case-insensitive, accents and numbers handled), URN as a stable tie-break. Display order only; no data is changed.
+    const schools = [...(schoolsRes.data || [])].sort((x, y) =>
+      String(x.name || '').localeCompare(String(y.name || ''), 'en-GB', { sensitivity: 'base', numeric: true }) ||
+      String(x.urn || '').localeCompare(String(y.urn || '')));
     const bySchool = (rows, id) => (rows || []).filter(r => r.school_id === id);
     const idsrUploads = idsrUploadsRes.data || [];
     IDSR_UPLOADS = idsrUploads; IDSR_SUBS = idsrSubsRes.data || []; IDSR_PUBS = idsrPubsAdminRes.data || []; IDSR_SCHOOLS = schools;
@@ -1544,6 +1873,8 @@
     renderSupportContent();
     refreshUnreadFromLocal();   // V67 — header unread indicator
     startUnreadPolling();       // V67 — idempotent; reconciles with the server every 60s
+    // V93: Summary and overviews (read-only; uses the data already loaded here)
+    v93Update({ schools, users: schoolUsers, periods: periodsRes.data, assess: assessRes.data, context: contextRes.data, safeguarding: safeguardingRes.data, inclusion: inclusionRes.data, curriculum: curriculumRes.data, achievement: achievementRes.data, attendance: attendanceRes.data, pdw: pdwRes.data, leadership: leadershipRes.data, finance: financeRes.data }).catch(e => console.error('V93 overview failed', e));
 
     // Users & Access: shows role and how long each membership has existed.
 
@@ -2293,8 +2624,26 @@
   // waits for it to signal it's ready, sets the chosen period to match what
   // was picked here, then calls its own publishSoap() function directly —
   // same-origin, so this is a normal function call, not a message-passing dance.
-  async function adminPublishSoap(schoolId, schoolName) {
-    const period = document.getElementById(`adminPublishPeriod-${schoolId}`).value;
+  // V93 (review fix 1): the hidden SOAP publishing frame is shared by the per-school Publish SOAP button and the Publications quick actions.
+  // This single lock makes the two routes mutually exclusive: while one publication is in progress the other is refused before it touches the
+  // frame, the button or the school. The lock is always released, whatever happens.
+  let SOAP_PUBLISH_LOCK = false;
+  async function adminPublishSoap(schoolId, schoolName, periodOverride, opts) {
+    if (SOAP_PUBLISH_LOCK) {
+      const busyMsg = 'Another SOAP publication is in progress. Nothing was published; wait for it to finish and try again.';
+      const n = document.getElementById(`adminPublishNote-${schoolId}`);
+      if (n) { n.style.color = '#B3261E'; n.textContent = busyMsg; }
+      return { ok: false, busy: true, message: busyMsg };
+    }
+    SOAP_PUBLISH_LOCK = true;
+    try { return await adminPublishSoapInner(schoolId, schoolName, periodOverride, opts); }
+    finally { SOAP_PUBLISH_LOCK = false; }
+  }
+  async function adminPublishSoapInner(schoolId, schoolName, periodOverride, opts) {
+    // V93 R10: optional explicit period and verification; with no extra arguments this behaves exactly as before.
+    const verify = !!(opts && opts.verify), startedAt = Date.now();
+    const period = periodOverride || document.getElementById(`adminPublishPeriod-${schoolId}`).value;
+    let result = null;
     const btn = document.getElementById(`adminPublishBtn-${schoolId}`);
     const note = document.getElementById(`adminPublishNote-${schoolId}`);
     btn.disabled = true;
@@ -2324,7 +2673,24 @@
       if (!win.publishSoap || !doc.getElementById('publishPeriodSelect')) {
         throw new Error('This school\'s SOAP page did not offer a Publish control — check you\'re logged in as admin.');
       }
+      if (verify) {   // S2 (before): the page we are about to drive is this school's, and the period it will publish is the confirmed one
+        let frameSchool = null; try { frameSchool = new URL(win.location.href).searchParams.get('school_id'); } catch (e) { /* mismatch below */ }
+        if (frameSchool !== schoolId) throw new Error('School check failed: the publishing page is not for the confirmed school. Nothing was published.');
+      }
       doc.getElementById('publishPeriodSelect').value = period;
+      if (verify) {
+        const sel = doc.getElementById('publishPeriodSelect');
+        if (!sel.value || soapPeriodKey(sel.value) !== soapPeriodKey(period)) throw new Error('Period check failed: the confirmed period is not available on the publishing page. Nothing was published.');
+        // Review fix 1: re-read the live state for this school and compare it with exactly what was confirmed, immediately before publishing.
+        if (typeof opts.revalidate === 'function') {
+          const why = await opts.revalidate();
+          if (why) throw new Error(why + ' Nothing was published.');
+          // the page can only be driven for the confirmed school and period: check again, synchronously, right before the call
+          let fs2 = null; try { fs2 = new URL(win.location.href).searchParams.get('school_id'); } catch (e) { /* mismatch below */ }
+          if (fs2 !== schoolId || soapPeriodKey(doc.getElementById('publishPeriodSelect').value) !== soapPeriodKey(period)) throw new Error('School or period changed after confirmation. Nothing was published.');
+        }
+        try { win.lastPublishResult = undefined; } catch (e) { /* frame is fresh each time */ }
+      }
       await win.publishSoap();
       // V82 MFA: publishSoap reports a failed publish only in the frame's own note (it does not throw), which this driver used to
       // report as success. Read that note and fail clearly instead.
@@ -2335,17 +2701,28 @@
       const pr = win.lastPublishResult || {};
       note.style.color = '#0D7377';
       note.textContent = `Published "${period}" for ${schoolName}${pr.replaced && pr.replaced.length ? ' \u2014 replaced the previous version (kept for your records)' : ''} \u2014 now visible in their Headteacher's View My SOAP list.${pr.requests_fulfilled ? ' The open request was marked fulfilled.' : ''}`;
+      if (verify) {   // S2 (after): read the publication back by id (metadata columns only) and require the confirmed school and period
+        const pid = pr.publication_id;   // publish_performance_soap returns publication_id (Stage 0 A18); there is no fallback
+        if (!pid) throw new Error('Published, but the system did not return a publication id, so the result cannot be confirmed. Check this school before doing anything else.');
+        const rb = await sb.from('published_soaps').select('id, school_id, period_label, published_at, superseded_at, superseded_by').eq('id', pid);
+        if (rb.error) throw new Error('Published, but the result could not be read back to confirm it (' + rb.error.message + '). Check the school before relying on it.');
+        const row = (rb.data || []).length === 1 ? rb.data[0] : null;
+        if (!row || row.id !== pid || row.school_id !== schoolId || soapPeriodKey(row.period_label) !== soapPeriodKey(period)) throw new Error('Read-back check failed: the published record does not match the confirmed school and period. Do not rely on this publication; check it before doing anything else.');
+        result = { ok: true, message: `Published "${period}" for ${schoolName}${pr.replaced && pr.replaced.length ? ' \u2014 replaced the previous version (kept as Superseded)' : ''}. Verified: school and period match.` };
+      }
       await refreshOpenSoapRequests();
       const badgeBox = document.getElementById(`adminSoapReq-${schoolId}`); if (badgeBox) badgeBox.innerHTML = soapRequestBadgeHtml(schoolId);
     } catch (err) {
       note.style.color = '#B3261E';
       note.textContent = 'Publish failed: ' + await mfaPublishFailText(schoolId, err);   // V82 MFA: clear MFA wording, incl. blocked hidden frames
       console.error(err);
+      result = { ok: false, message: 'Publish failed: ' + await mfaPublishFailText(schoolId, err) };
     } finally {
       frame.src = 'about:blank';
       btn.disabled = false;
       btn.textContent = 'Publish SOAP';
     }
+    return result;
   }
 
   // Publishes a school's IDSR directly from either Admin IDSR list, mirroring
@@ -3364,7 +3741,8 @@
 
   function refreshUnreadFromLocal() {
     UNREAD_SEQ++;
-    setUnreadIndicator((MSG_THREADS || []).filter(t => t && t.unread_by_admin).length);
+    setUnreadIndicator((MSG_THREADS || []).filter(t => t && t.unread_by_admin).length);   // C1: the top bar keeps counting every school, including the test school
+    if (typeof v93RefreshSummaryUnread === 'function') v93RefreshSummaryUnread();
     if (UNREAD_TIMER !== null) { clearTimeout(UNREAD_RECONCILE); UNREAD_RECONCILE = setTimeout(pollUnread, 800); }
   }
 
@@ -3431,8 +3809,13 @@
       return;
     }
 
-    const sorted = [...MSG_THREADS].sort((a, b) => new Date(b.last_message_at) - new Date(a.last_message_at));
-    supportContent.innerHTML = startBtn + `
+    const nActive = MSG_THREADS.filter(t => !msgIsArchived(t)).length;
+    const nArch = MSG_THREADS.length - nActive;
+    const tabStyle = on => `background:${on ? '#0D2B4E' : '#EEF2F5'};color:${on ? '#fff' : '#0D2B4E'};border:none;border-radius:6px;padding:7px 14px;font-size:12px;font-weight:700;cursor:pointer;margin-right:8px;`;
+    const tabs = `<div style="margin-bottom:12px;"><button type="button" id="msgTabActive" onclick="msgSetView('active')" style="${tabStyle(MSG_VIEW === 'active')}">Active (${nActive})</button><button type="button" id="msgTabArchived" onclick="msgSetView('archived')" style="${tabStyle(MSG_VIEW === 'archived')}">Archived (${nArch})</button></div>`;
+    const sorted = MSG_THREADS.filter(t => (MSG_VIEW === 'archived') === msgIsArchived(t)).sort((a, b) => new Date(b.last_message_at) - new Date(a.last_message_at));
+    if (!sorted.length) { supportContent.innerHTML = startBtn + tabs + `<div class="status-msg">${MSG_VIEW === 'archived' ? 'No archived conversations.' : 'No active conversations.'}</div>`; return; }
+    supportContent.innerHTML = startBtn + tabs + `
       <div class="school-card" style="padding:16px 20px;overflow-x:auto;">
         <table class="mini-table">
           <thead><tr><th>School</th><th>Subject</th><th>Status</th><th>Last Activity</th><th></th></tr></thead>
@@ -3474,7 +3857,10 @@
           </div>
           <div style="text-align:right;">
             <button type="button" onclick="msgAdminSetStatus('${thread.id}', '${isResolved ? 'open' : 'resolved'}')" style="background:${isResolved ? '#3DCFB8' : '#F3B8B8'};color:${isResolved ? '#0D2B4E' : '#7A1F1F'};border:none;border-radius:6px;padding:8px 16px;font-size:12px;font-weight:700;cursor:pointer;">${isResolved ? 'Reopen' : 'Mark Resolved'}</button>
-            <div style="margin-top:8px;"><button type="button" onclick="msgAdminConfirmDelete('${thread.id}')" style="background:none;border:none;color:#7A1F1F;font-size:11px;font-weight:700;cursor:pointer;padding:0;text-decoration:underline;">Delete Conversation</button></div>
+            <div style="margin-top:8px;">${msgIsArchived(thread)
+              ? `<button type="button" id="msgRestoreBtn" onclick="msgAdminRestore('${thread.id}')" style="background:#EEF2F5;color:#0D2B4E;border:none;border-radius:6px;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;margin-right:10px;">Restore</button><button type="button" id="msgDeleteBtn" onclick="msgAdminConfirmDelete('${thread.id}')" style="background:none;border:none;color:#7A1F1F;font-size:11px;font-weight:700;cursor:pointer;padding:0;text-decoration:underline;">Permanently Delete</button>`
+              : `<button type="button" id="msgArchiveBtn" onclick="msgAdminArchive('${thread.id}')" style="background:#EEF2F5;color:#0D2B4E;border:none;border-radius:6px;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;">Archive</button>`}</div>
+            <div id="msgArchiveNote" style="font-size:11px;font-weight:700;margin-top:6px;color:#7A1F1F;"></div>
           </div>
         </div>
         <div style="max-height:420px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;margin-bottom:18px;">
@@ -4021,9 +4407,40 @@
     renderSupportContent();
   }
 
+  function msgSetView(v) { MSG_VIEW = v; renderSupportContent(); }
+
+  // V93 R4: archive keeps the whole conversation; the server refuses if a newer message arrived since this screen last loaded.
+  async function msgAdminArchive(threadId) {
+    const t = MSG_THREADS.find(x => x.id === threadId); if (!t) return;
+    const note = document.getElementById('msgArchiveNote'); if (note) note.textContent = '';
+    const { error } = await sb.rpc('msg_admin_archive_thread', { p_thread_id: threadId, p_seen_last_message_at: t.last_message_at });
+    if (error) {
+      console.error(error);
+      const changed = (error.message || '').indexOf('thread_changed') !== -1;
+      await fetchMessagingData();
+      renderSupportContent();
+      const n2 = document.getElementById('msgArchiveNote');
+      if (n2) n2.textContent = changed ? 'A new message has arrived, so this conversation was not archived. Please read it first.' : 'Could not archive — see browser console.';
+      return;
+    }
+    MSG_ACTIVE_THREAD_ID = null; MSG_VIEW = 'active';
+    await fetchMessagingData();
+    renderSupportContent();
+    refreshUnreadFromLocal();
+  }
+
+  async function msgAdminRestore(threadId) {
+    const { error } = await sb.rpc('msg_admin_restore_thread', { p_thread_id: threadId });
+    if (error) { console.error(error); const n = document.getElementById('msgArchiveNote'); if (n) n.textContent = 'Could not restore — see browser console.'; return; }
+    MSG_ACTIVE_THREAD_ID = null; MSG_VIEW = 'active';
+    await fetchMessagingData();
+    renderSupportContent();
+    refreshUnreadFromLocal();
+  }
+
   function msgAdminConfirmDelete(threadId) {
     const thread = MSG_THREADS.find(t => t.id === threadId);
-    if (!thread) return;
+    if (!thread || !msgIsArchived(thread)) return; // V93: permanent delete only from the Archived view (server enforces too)
     const count = MSG_ALL_MESSAGES.filter(m => m.thread_id === threadId).length;
     const body = document.getElementById('msgDeleteModalBody');
     body.innerHTML = `
