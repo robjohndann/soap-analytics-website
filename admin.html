@@ -1462,7 +1462,7 @@
       label: 'Attendance & Behaviour',
       category: 'National Averages',
       type: 'flat',
-      rows: ['Persistent Absence %', 'PP Persistent Absence %', 'SEND Attendance %', 'SEND Persistent Absence %', 'Suspensions', 'PP Suspensions', 'SEND Suspensions', 'Permanent Exclusions']
+      rows: ['Overall National Attendance', 'PP National Attendance', 'Persistent Absence %', 'PP Persistent Absence %', 'SEND Attendance %', 'SEND Persistent Absence %', 'Suspensions', 'PP Suspensions', 'SEND Suspensions', 'Permanent Exclusions']
     },
     gcseResults: {
       label: 'GCSE',
@@ -1504,19 +1504,20 @@
   // V70-03 — Attendance & Behaviour matrix. Display mapping only: stored period strings are never rewritten
   // unless the admin edits that row. Mirrors the SOAP pages' period matching (soap-page.html
   // normalizePeriodInput), so a stored "Autumn 1 2026" / "AUT 1 2026" / "AUT1 26" lands in the AUT1 26 column.
-  // Historical figures use the stored label '2022-2025'; '2022–2025' and '2022/25' are recognised as the same.
+  // V94: the 2022–2025 column is removed (its stored rows stay, unchanged and editable, under "Other stored values", and are no longer
+  // used for any comparison). YTD is the final column: a manually entered national YTD figure (stored with period 'YTD'), never calculated.
   const NATAVG_MATRIX_COLS = [
-    { key: '2022-2025', label: '2022–2025' },
     { key: 'AUT1 26', label: 'AUT1 26' }, { key: 'AUT2 26', label: 'AUT2 26' },
     { key: 'SPR1 27', label: 'SPR1 27' }, { key: 'SPR2 27', label: 'SPR2 27' },
-    { key: 'SUM1 27', label: 'SUM1 27' }, { key: 'SUM2 27', label: 'SUM2 27' }
+    { key: 'SUM1 27', label: 'SUM1 27' }, { key: 'SUM2 27', label: 'SUM2 27' },
+    { key: 'YTD', label: 'YTD' }
   ];
   let NATAVG_CELL_ROWS = {};    // matrix cell -> stored row as loaded
   let NATAVG_OTHER_ROWS = [];   // stored rows shown under "Other stored values", as loaded
   function natAvgCellKey(metric, col) { return JSON.stringify([metric, col]); }
   function natAvgPeriodColumn(period) {
     const raw = String(period == null ? '' : period).trim();
-    if (/^2022\s*[-–—\/]\s*(20)?25$/.test(raw)) return '2022-2025';
+    if (/^ytd$/i.test(raw)) return 'YTD';
     const m = raw.toUpperCase().match(/(AUT|SPR|SUM)\D*(1|2)\D*(\d{2,4})/);
     if (!m) return null;
     const key = `${m[1]}${m[2]} ${m[3].slice(-2)}`;
@@ -1576,6 +1577,7 @@
       });
       html += '</tbody></table>';
       html += '<p class="amend-note" style="margin-top:8px;">A blank cell means "not recorded" and is never saved as zero. Only cells you change are written. Clearing a filled cell removes just that stored value, after confirmation.</p>';
+      html += '<p class="amend-note" style="margin-top:4px;">Each half-term column is compared with the school\'s figure for that same half-term. The YTD column is entered by hand (it is not calculated) and is compared with the school\'s YTD figure in the Performance SOAP. Where a national figure is missing, the SOAP and Attendance dashboard show a lavender "no national comparison" mark. Earlier stored values (such as 2022–2025) are kept under "Other stored values" and are no longer used for comparisons.</p>';
 
       html += '<h4 style="margin:22px 0 6px;color:#1B2A4A;">Other stored values</h4>';
       html += '<p class="amend-note" style="margin:0 0 8px;">Stored values whose metric or period does not fit a column above (for example a different period label, or a blank period) are kept here, unchanged, and remain editable. New metrics or other periods can also be added here.</p>';

@@ -109,6 +109,10 @@
   .rs-expected { background: #E6EEDD; color: #1B2A4A; }
   .rs-attention { background: #FBE1C6; color: #1B2A4A; }
   .rs-urgent { background: #F3B8B8; color: #1B2A4A; }
+  /* V94: unavailable national benchmark. Pale lavender, dashed outline and a dagger marker, so it is never mistaken for the
+     contextual purple scale (rs-ctx-*, "Purple = Positive") and is not conveyed by colour alone (also in print / greyscale). */
+  .rs-no-national { background: #DCD2F4; color: #1B2A4A; outline: 1px dashed #7A5FB0; outline-offset: -2px; }
+  td.rs-no-national::after, div.rs-no-national::after { content: "\00a0\2020"; color: #5B3F93; font-size: 0.85em; }
   .rs-ctx-1 { background: #FAF8FC; color: #1B2A4A; }
   .rs-ctx-2 { background: #F1EAF7; color: #1B2A4A; }
   .rs-ctx-3 { background: #E6D9F0; color: #1B2A4A; }
@@ -326,6 +330,7 @@
 </div>
 
 <script src="absence-cover.js"></script>
+<script src="natavg-core.js"></script>
 <script>
   function escapeHtml(value) {
     return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -348,7 +353,8 @@
       cols.forEach((c, idx) => {
         const v = valueFn ? valueFn(r, c, idx) : null;
         const cls = cellClassFn ? (cellClassFn(r, c, v) || '') : '';
-        html += `<td class="${cls}">${escapeHtml(v ?? '—')}</td>`;
+        const noNatTitle = cls.indexOf('rs-no-national') >= 0 ? ' title="' + SoapNatAvg.NO_BENCHMARK_TITLE + '"' : '';
+        html += `<td class="${cls}"${noNatTitle}>${escapeHtml(v ?? '—')}</td>`;
       });
       html += '</tr>';
     });
@@ -585,13 +591,14 @@
       ]
     },
     attendanceNational: {
-      text: 'Overall Attendance %, Persistent Absence %, PP Attendance %, PP Persistent Absence %, SEND Attendance %, SEND Persistent Absence % and every year group are all shaded against the National Averages table, in percentage points — for attendance, higher than national is better; for persistent absence, lower is better.',
+      text: 'Overall Attendance %, Persistent Absence %, PP Attendance %, PP Persistent Absence %, SEND Attendance %, SEND Persistent Absence % and every year group are shaded against the national figure for the same half-term (and the manually entered national YTD figure in the YTD column), in percentage points — for attendance, higher than national is better; for persistent absence, lower is better. Year groups are compared with whole-school national attendance. Lavender (†) means the school has a figure but no national comparison is available for that period.',
       swatches: [
         { cls: 'rs-exceptional', label: 'More than 2% better than national' },
         { cls: 'rs-strong', label: '0.75–2% better than national' },
         { cls: 'rs-expected', label: 'Within 0.75% of national' },
         { cls: 'rs-attention', label: '0.75–2% worse than national' },
-        { cls: 'rs-urgent', label: 'More than 2% worse than national' }
+        { cls: 'rs-urgent', label: 'More than 2% worse than national' },
+        { cls: 'rs-no-national', label: 'No national comparison available' }
       ]
     }
   };
@@ -712,91 +719,16 @@
       const row = attendanceData.find(r => r.category === category && r.metric === metric && r.period === period);
       return row ? row.value : null;
     }
-    // Maps each attendance row to its National Averages equivalent, and whether a
-    // higher figure is better (Attendance) or worse (Persistent Absence).
-    // Rows that compare against the new National Averages table (resource_stats),
-    // with direction flipped for Persistent Absence rows since lower is better there.
-    const ATTENDANCE_NATIONAL_MAPPING = {
-      'Persistent Absence %': { metric: 'Persistent Absence %', reverse: true },
-      'PP Persistent Absence %': { metric: 'PP Persistent Absence %', reverse: true },
-      'SEND Attendance %': { metric: 'SEND Attendance %', reverse: false },
-      'SEND Persistent Absence %': { metric: 'SEND Persistent Absence %', reverse: true }
-    };
-    // Overall Attendance and every year group compare against a term-specific
-    // national figure where one has been added (metric "Overall National
-    // Attendance", matched to the exact period) — falling back to the old
-    // flat "Overall Attendance %" figure for any term that doesn't have its
-    // own row yet, so periods without period-specific data still show something
-    // sensible rather than nothing at all.
-    function overallNationalFor(period) {
-      const specific = natAvgValForPeriod('Overall National Attendance', period);
-      return specific !== null ? specific : natAvgVal('Overall Attendance %');
-    }
-    function ppNationalFor(period) {
-      const specific = natAvgValForPeriod('PP National Attendance', period);
-      return specific !== null ? specific : natAvgVal('PP Attendance %');
-    }
-    // National YTD — averages the national figure only across periods the
-    // school itself has actually reported for that same metric, so it's a
-    // fair like-for-like comparison against the school's own YTD (which is
-    // also just an average of the periods entered so far, not the full year).
-    function nationalYtdAverage(lookupFn, schoolMetric) {
-      let sum = 0, count = 0;
-      PERIODS.forEach(p => {
-        const schoolHasData = attVal('Attendance Percentages', schoolMetric, p) !== null;
-        if (!schoolHasData) return;
-        const v = parseFloat(lookupFn(p));
-        if (!isNaN(v)) { sum += v; count++; }
-      });
-      return count ? (Math.round((sum / count) * 10) / 10).toFixed(1) : null;
-    }
-    function diffToRatingClass(diff) {
-      if (diff > 2) return 'rs-exceptional';
-      if (diff > 0.75) return 'rs-strong';
-      if (diff >= -0.75) return 'rs-expected';
-      if (diff >= -2) return 'rs-attention';
-      return 'rs-urgent';
-    }
-    // Colours an attendance figure. Persistent Absence %, PP Attendance %, PP
-    // Persistent Absence %, SEND Attendance % and SEND Persistent Absence % compare
-    // against National Averages (resource_stats), a flat figure not tied to a
-    // Persistent Absence %, PP Attendance %, PP Persistent Absence %, SEND
-    // Attendance % and SEND Persistent Absence % are shaded against the
-    // National Averages table (resource_stats), a flat figure not tied to a
-    // period. Overall Attendance % and every year group are ALSO shaded
-    // against the National Averages table now — previously they compared
-    // against a school-entered "National Attendance %" field, but that's
-    // been retired: schools no longer type in their own guess at a national
-    // figure, since it's centrally managed here and applies consistently
-    // across every school instead.
-    function attendanceNationalDiffClass(row, value, period) {
-      if (ATTENDANCE_NATIONAL_MAPPING[row]) {
-        const mapping = ATTENDANCE_NATIONAL_MAPPING[row];
-        const rawNational = natAvgVal(mapping.metric);
-        const national = parseFloat(rawNational);
-        const raw = parseFloat(value);
-        if (isNaN(national)) {
-          console.warn(`No National Averages match for metric "${mapping.metric}" (row "${row}") — check the metric name in your National Averages table matches exactly, including capitalisation and spacing.`);
-          return '';
-        }
-        if (isNaN(raw)) return '';
-        const diff = mapping.reverse ? (national - raw) : (raw - national);
-        return diffToRatingClass(diff);
-      }
-      if (row === 'Overall Attendance %' || /^Year \d+ Attendance %$/.test(row)) {
-        const raw = parseFloat(value);
-        const national = parseFloat(period === 'YTD' ? nationalYtdAverage(overallNationalFor, 'Overall Attendance %') : overallNationalFor(period));
-        if (isNaN(raw) || isNaN(national)) return '';
-        return diffToRatingClass(raw - national);
-      }
-      if (row === 'PP Attendance %') {
-        const raw = parseFloat(value);
-        const national = parseFloat(period === 'YTD' ? nationalYtdAverage(ppNationalFor, 'PP Attendance %') : ppNationalFor(period));
-        if (isNaN(raw) || isNaN(national)) return '';
-        return diffToRatingClass(raw - national);
-      }
-      return '';
-    }
+    // V94: attendance benchmarking now lives in natavg-core.js (shared with the Attendance dashboard and the public exemplar).
+    // A half-term figure compares with the national figure for the SAME half-term; a YTD figure compares with the manually
+    // entered national YTD figure (never calculated); the stored 2022-2025 figures are never used, and are not a fallback.
+    // Where the school has a figure but no usable national figure exists, the cell is lavender (rs-no-national).
+    // RAG thresholds and direction are the V93 values, unchanged.
+    const NatAvg = SoapNatAvg.create(resourceStats);
+    function overallNationalFor(period) { return NatAvg.display(SoapNatAvg.OVERALL_METRIC, period); }
+    function ppNationalFor(period) { return NatAvg.display(SoapNatAvg.PP_METRIC, period); }
+    function diffToRatingClass(diff) { return SoapNatAvg.diffToRatingClass(diff); }
+    function attendanceNationalDiffClass(row, value, period) { return NatAvg.compare(row, value, period).cls; }
 
     // Safeguarding value lookup helper
     function sgVal(category, metric, period) {
@@ -855,37 +787,6 @@
         if (c === 'Nat') { natCount += 1; return `Nat${natCount}`; }
         return c;
       });
-    }
-    // National Averages lookup helper — reads the admin-managed global reference
-    // table (resource_stats), not per-school data. Ignores period, since this
-    // figure applies flat across every half-term rather than varying by period.
-    function natAvgVal(metric) {
-      const row = resourceStats.find(r => r.category === 'National Averages' && r.metric === metric);
-      return row ? row.value : null;
-    }
-    // Understands the natural ways someone might type a term — "AUT 1 2026",
-    // "Autumn 1 2026", "aut1 26" — and maps them all to the same internal key
-    // (e.g. "AUT1 26"), so a period-specific National Averages row doesn't
-    // silently fail to match just because it wasn't typed in the exact
-    // internal format.
-    function normalizePeriodInput(str) {
-      if (!str) return null;
-      const m = String(str).toUpperCase().match(/(AUT|SPR|SUM)\D*(1|2)\D*(\d{2,4})/);
-      if (!m) return null;
-      let [, season, num, year] = m;
-      if (year.length === 4) year = year.slice(-2);
-      return `${season}${num} ${year}`;
-    }
-    // Period-specific National Averages lookup — matches both metric name and
-    // period (using the flexible period matching above), falling back to null
-    // if no row exists yet for that specific term.
-    function natAvgValForPeriod(metric, periodKey) {
-      const row = resourceStats.find(r =>
-        r.category === 'National Averages' &&
-        r.metric === metric &&
-        normalizePeriodInput(r.period) === periodKey
-      );
-      return row ? row.value : null;
     }
     // GCSE Results / A Level national averages — unlike Attendance, these vary by
     // year, so period must match exactly (e.g. "2022/23").
@@ -1338,7 +1239,7 @@
     const behRows = ['Internal Removal Events — Total','Internal Removal Events — PP','Internal Removal Events — SEND','Suspensions — Total','Suspensions — PP','Suspensions — SEND','Permanent Exclusions — Total','Permanent Exclusions — PP','Permanent Exclusions — SEND','Late Arrivals / Punctuality Events'];
     const attendancePanel = panel('Attendance &amp; Behaviour', `
       <div class="subpanel-row">
-        ${subpanel('Attendance — Key Metrics', miniTable([...PERIODS,'YTD'], attRows, (r,c) => r === 'National Attendance %' ? (c === 'YTD' ? nationalYtdAverage(overallNationalFor, 'Overall Attendance %') : overallNationalFor(c)) : r === 'PP National Attendance %' ? (c === 'YTD' ? nationalYtdAverage(ppNationalFor, 'PP Attendance %') : ppNationalFor(c)) : attVal('Attendance Percentages', r, c), false, (r,c,v) => (r === 'National Attendance %' || r === 'PP National Attendance %') ? '' : attendanceNationalDiffClass(r, v, c)), 1, undefined, ` <button type="button" class="ctx-key-btn" onclick="event.stopPropagation(); openCtxKey('attendanceNational');">Key</button>`)}
+        ${subpanel('Attendance — Key Metrics', miniTable([...PERIODS,'YTD'], attRows, (r,c) => r === 'National Attendance %' ? overallNationalFor(c) : r === 'PP National Attendance %' ? ppNationalFor(c) : attVal('Attendance Percentages', r, c), false, (r,c,v) => (r === 'National Attendance %' || r === 'PP National Attendance %') ? '' : attendanceNationalDiffClass(r, v, c)), 1, undefined, ` <button type="button" class="ctx-key-btn" onclick="event.stopPropagation(); openCtxKey('attendanceNational');">Key</button>`)}
         ${subpanel('Attendance by Year Group', miniTable([...PERIODS,'YTD'], attYGRows, (r,c) => attVal('Attendance Percentages', r, c), false, (r,c,v) => attendanceNationalDiffClass(r, v, c), 'narrow-periods tight-rowlabel'), 1, undefined, ` <button type="button" class="ctx-key-btn" onclick="event.stopPropagation(); openCtxKey('attendanceNational');">Key</button>`)}
         ${subpanel('Behaviour — Numbers by Half Term', miniTable([...PERIODS,'YTD'], behRows, (r,c) => attVal('Behaviour Numbers', r, c), false, (r,c,v) => internalRemovalContextClass(r,v)), 1, undefined, ` <button type="button" class="ctx-key-btn" onclick="event.stopPropagation(); openCtxKey('internalRemoval');">Key</button>`)}
       </div>

@@ -7,6 +7,8 @@
 <!-- V82 MFA: supabase-js pinned to 2.119.0 (no floating @2); shared gate decides MFA from the server. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
 <script src="mfa-gate.js"></script>
+<script src="natavg-core.js"></script>
+<script src="achievement-core.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
 <style>
   :root{
@@ -86,6 +88,27 @@
   .data-table { width:100%; border-collapse:collapse; font-size:13px; background:white; border-radius:10px; overflow:hidden; }
   .data-table th, .data-table td { padding:10px 14px; text-align:left; border-bottom:1px solid #EEF1F5; }
   .data-table th { background:var(--navy); color:white; font-weight:600; }
+  /* V94: RAG classes (same five bands as the Performance SOAP) and the lavender "no national comparison" state */
+  .rs-exceptional { background: var(--exceptional); }
+  .rs-strong { background: var(--strong); }
+  .rs-expected { background: var(--expected); }
+  .rs-attention { background: var(--attention); }
+  .rs-urgent { background: var(--urgent); }
+  .rs-no-national { background: #DCD2F4; outline: 1px dashed #7A5FB0; outline-offset: -2px; }
+  td.rs-no-national::after, div.rs-no-national::after, span.rs-no-national::after { content: "\00a0\2020"; color: #5B3F93; font-size: 0.85em; }
+  .stat-card.rs-exceptional, .stat-card.rs-strong, .stat-card.rs-expected, .stat-card.rs-attention, .stat-card.rs-urgent, .stat-card.rs-no-national { outline-offset: -3px; }
+  .exec-card.nonat { border-top-color: #7A5FB0; }
+  .exec-card.natfail { border-top-color: #B3261E; }
+  .nat-note .chip.nat-error { background: #FDE8E8; color: #7A1F1F; outline: 1px dashed #B3261E; outline-offset: -2px; }
+  .nat-note { font-size:12px; color:var(--text-muted); margin-top:10px; }
+  .nat-note .chip { background:#DCD2F4; border:1px dashed #7A5FB0; border-radius:4px; padding:1px 6px; color:var(--text-dark); }
+  .rag-key { display:flex; flex-wrap:wrap; gap:8px; font-size:12px; margin:12px 0 0; color:var(--text-dark); }
+  .rag-key span { padding:3px 8px; border-radius:4px; }
+  .dash-section[hidden] { display:none; }
+  .data-table th.sub { background:#1B3F66; font-weight:600; font-size:12px; }
+  .data-table td.num { text-align:right; }
+  .data-table td.natcol { color:var(--text-muted); }
+  .section-note { font-size:12px; color:var(--text-muted); margin:8px 0 0; }
   .loading-msg { color: var(--text-muted); padding: 40px; text-align:center; }
   .empty-msg { color: var(--text-muted); padding: 20px; text-align:center; font-style:italic; }
 
@@ -108,9 +131,10 @@
     <div class="school" id="sidebarSchoolName">Loading…</div>
   </div>
   <div class="nav-item active" data-section="attendance">📊&nbsp;&nbsp;Attendance</div>
+  <div class="nav-item" data-section="gcse">🎓&nbsp;&nbsp;GCSE</div>
+  <div class="nav-item" data-section="alevel">📈&nbsp;&nbsp;A Level / Post-16</div>
   <div class="nav-group-label">Coming soon</div>
   <div class="nav-item disabled">Context</div>
-  <div class="nav-item disabled">Achievement</div>
   <div class="nav-item disabled">Safeguarding</div>
   <div class="nav-item disabled">Finance & Resources</div>
 </div>
@@ -212,40 +236,12 @@
       }
     }
 
-    const [schoolRes, attendanceRes, resourceStatsRes] = await Promise.all([
-      sb.from('schools').select('*').eq('id', schoolId).maybeSingle(),
-      sb.from('attendance_data').select('*').eq('school_id', schoolId),
-      sb.from('resource_stats').select('*').eq('category', 'National Averages')
-    ]);
-    const resourceStats = resourceStatsRes.data || [];
-    function natAvgVal(metric) {
-      const row = resourceStats.find(r => r.metric === metric);
-      return row ? parseFloat(row.value) : null;
-    }
-    function normalizePeriodInput(str) {
-      if (!str) return null;
-      const m = String(str).toUpperCase().match(/(AUT|SPR|SUM)\D*(1|2)\D*(\d{2,4})/);
-      if (!m) return null;
-      let [, season, num, year] = m;
-      if (year.length === 4) year = year.slice(-2);
-      return `${season}${num} ${year}`;
-    }
-    function natAvgValForPeriod(metric, periodKey) {
-      const row = resourceStats.find(r => r.metric === metric && normalizePeriodInput(r.period) === periodKey);
-      return row ? parseFloat(row.value) : null;
-    }
-    function overallNationalFor(period) {
-      const specific = natAvgValForPeriod('Overall National Attendance', period);
-      return specific !== null ? specific : natAvgVal('Overall Attendance %');
-    }
-    function ppNationalFor(period) {
-      const specific = natAvgValForPeriod('PP National Attendance', period);
-      return specific !== null ? specific : natAvgVal('PP Attendance %');
-    }
-
-    if (schoolRes.error || attendanceRes.error) {
+    // V94 review: only the school record is read before the package check. Attendance, national averages and achievement results
+    // are fetched AFTER it, so a package without the SOAP Dashboard never causes any of them to be requested.
+    const schoolRes = await sb.from('schools').select('*').eq('id', schoolId).maybeSingle();
+    if (schoolRes.error) {
       statusArea.innerHTML = '<div class="empty-msg">Could not load data — you may not have access to this school\'s dashboard.</div>';
-      console.error(schoolRes.error || attendanceRes.error);
+      console.error(schoolRes.error);
       return;
     }
 
@@ -265,11 +261,61 @@
       return;
     }
 
-    const attendanceData = attendanceRes.data || [];
+    const [attendanceRes, resourceStatsRes, achievementRes] = await Promise.all([
+      sb.from('attendance_data').select('*').eq('school_id', schoolId),
+      sb.from('resource_stats').select('*').in('category', ['National Averages', 'GCSE Results', 'A Level']),
+      sb.from('achievement_data').select('*').eq('school_id', schoolId).in('category', ['GCSE Outcomes', 'Post-16 Outcomes'])
+    ]);
+    // V94 review: each query fails on its own. A failed attendance read affects only the Attendance section; a failed national-averages
+    // read is reported as "could not be loaded" and is NOT shown as a genuinely missing benchmark (lavender).
+    const attendanceFailed = !!attendanceRes.error;
+    if (attendanceFailed) console.error('attendance_data fetch failed:', attendanceRes.error);
+    const natFailed = !!resourceStatsRes.error;
+    if (natFailed) console.error('resource_stats fetch failed:', resourceStatsRes.error);
+    const resourceStats = natFailed ? [] : (resourceStatsRes.data || []);
+    const achievementData = achievementRes.data || [];
+    // V94: benchmarks come from natavg-core.js (shared with the Performance SOAP). A half-term figure compares with the national
+    // figure for the SAME half-term; the stored 2022-2025 figures are never used and are not a fallback; where the school has a
+    // figure but no national figure exists the state is 'no-benchmark' (lavender). The RAG thresholds are the SOAP's.
+    const NatAvg = natFailed
+      ? { benchmark: () => null, display: () => null, compare: () => ({ state: 'load-error', cls: '', diff: null, national: null, signed: null }) }
+      : SoapNatAvg.create(resourceStats);
+    function overallNationalFor(period) { return NatAvg.benchmark('Overall Attendance %', period); }
+    function ppNationalFor(period) { return NatAvg.benchmark('PP Attendance %', period); }
+    const NAT_FAIL_MSG = 'National averages could not be loaded, so national comparisons are unavailable. This is a loading problem, not missing figures — please refresh.';
+
+    const attendanceData = attendanceFailed ? [] : (attendanceRes.data || []);
     const periodsWithData = getPeriodsWithData(attendanceData);
 
+    // V94: three independent sections (Attendance, GCSE, A Level / Post-16). Each builds itself the first time it is opened,
+    // with its own empty state, so a school with no attendance data can still see its results (and the reverse). The guard
+    // above (MFA, role / entitlement, package) is unchanged and runs once for the whole page.
+    statusArea.innerHTML = '<div id="sec-attendance" class="dash-section"></div><div id="sec-gcse" class="dash-section" hidden></div><div id="sec-alevel" class="dash-section" hidden></div>';
+    const SECTION_BUILT = {};
+    const SECTION_BUILDERS = { attendance: () => buildAttendance(), gcse: () => buildAchievement('gcse'), alevel: () => buildAchievement('alevel') };
+    function showSection(name) {
+      if (SUPPORTED_SECTIONS.indexOf(name) < 0) name = 'attendance';
+      document.querySelectorAll('.dash-section').forEach(el => { el.hidden = (el.id !== 'sec-' + name); });
+      document.querySelectorAll('.sidebar .nav-item[data-section]').forEach(el => el.classList.toggle('active', el.dataset.section === name));
+      if (!SECTION_BUILT[name]) { SECTION_BUILT[name] = true; try { SECTION_BUILDERS[name](); } catch (e) { console.error(e); document.getElementById('sec-' + name).innerHTML = '<div class="empty-msg">This section could not be shown. Please refresh the page.</div>'; } }
+    }
+    document.querySelectorAll('.sidebar .nav-item[data-section]').forEach(el => el.addEventListener('click', () => showSection(el.dataset.section)));
+    // Deep link from the Performance SOAP: ?section=attendance|gcse|alevel (a query parameter, so it survives the MFA round trip).
+    const SUPPORTED_SECTIONS = ['attendance', 'gcse', 'alevel'];
+    const requestedSection = SUPPORTED_SECTIONS.indexOf(params.get('section')) >= 0 ? params.get('section') : 'attendance';
+
+    const CHARTS = {};
+    // An isolated national point (only one half-term has a figure) would be invisible on a line with no markers.
+    function natPointRadius(series) { return series.filter(v => v !== null && v !== undefined).length < 2 ? 4 : 0; }
+
+    function buildAttendance() {
+    const secAtt = document.getElementById('sec-attendance');
+    if (attendanceFailed) {
+      secAtt.innerHTML = '<div class="page-title">Attendance</div><div class="empty-msg">Attendance data could not be loaded — you may not have access to this school\'s attendance data. The GCSE and A Level sections are not affected.</div>';
+      return;
+    }
     if (!periodsWithData.length || !attendanceData.length) {
-      statusArea.innerHTML = `
+      secAtt.innerHTML = `
         <div class="page-title">Attendance</div>
         <div class="page-sub">Live attendance trends for ${escapeHtml(school.name || 'this school')}.</div>
         <div class="empty-msg">No attendance data has been entered yet for any active period — once it is, this page will fill in automatically.</div>`;
@@ -280,7 +326,7 @@
     // "as of" any period that has data — everything below it (cards, both
     // charts, the table) re-renders to show only that period and earlier,
     // hiding anything later even if it already has data.
-    statusArea.innerHTML = `
+    secAtt.innerHTML = `
       <div class="page-header-row">
         <div>
           <div class="page-title">Attendance</div>
@@ -302,22 +348,26 @@
         <h3>Overall Attendance vs National — by period</h3>
         <div class="series-toggle" id="trendToggle"></div>
         <canvas id="trendChart" height="90"></canvas>
+        <div class="nat-note" id="trendNatNote"></div>
       </div>
 
       <div class="chart-panel">
         <h3>Pupil Premium & SEND vs Main Cohort — by period</h3>
         <div class="series-toggle" id="ppSendToggle"></div>
         <canvas id="ppSendChart" height="90"></canvas>
+        <div class="nat-note" id="ppSendNatNote"></div>
       </div>
 
       <div class="chart-panel">
         <h3>Attendance by Year Group — trend across the year</h3>
         <div class="series-toggle" id="ygToggle"></div>
         <canvas id="yearGroupChart" height="100"></canvas>
+        <div class="nat-note" id="ygNatNote"></div>
       </div>
 
       <div class="chart-panel">
         <table class="data-table" id="dataTable"></table>
+        <div class="rag-key" id="ragKey"></div>
       </div>
 
       <div class="chart-panel">
@@ -350,7 +400,6 @@
       document.querySelectorAll(`#${containerId} input[type="checkbox"]`).forEach(cb => cb.checked = false);
     };
 
-    const CHARTS = {};
     window.toggleSeries = function(containerId, index, visible) {
       const chart = CHARTS[containerId];
       chart.setDatasetVisibility(index, visible);
@@ -377,6 +426,15 @@
       return { min: Math.max(0, Math.floor(min - 5)), max: Math.min(100, Math.ceil(max + 2)) };
     }
 
+    // Under a chart: which half-terms have a school figure but no national figure (lavender note).
+    function setNatNote(id, entries) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (natFailed) { el.innerHTML = id === 'trendNatNote' ? `<div><span class="chip nat-error">National averages could not be loaded</span> Comparisons are unavailable (loading problem, not missing figures).</div>` : ''; return; }
+      const lines = entries.filter(e => e.periods.length);
+      el.innerHTML = lines.length ? lines.map(e => `<div><span class="chip rs-no-national">No national figure</span> ${escapeHtml(e.label)}: ${e.periods.map(p => PERIOD_DISPLAY[p]).join(', ')}</div>`).join('') : '';
+    }
+
     function togglePeriodMenu() {
       document.getElementById('periodMenu').classList.toggle('open');
     }
@@ -396,14 +454,15 @@
     function buildExecutiveSummary(cutoffPeriod, shownPeriods) {
       const prevPeriod = shownPeriods.length >= 2 ? shownPeriods[shownPeriods.length - 2] : null;
 
-      // Strength / Concern: current standing vs national, direction-adjusted
+      // Strength / Concern: current standing vs the national figure for THIS half-term, direction-adjusted.
+      // Measures with no national figure for the half-term are left out of the ranking and listed beneath the cards.
       let bestGap = null, worstGap = null;
+      const noNational = [];
       SUMMARY_METRICS.forEach(m => {
         const schoolVal = attVal(attendanceData, m, cutoffPeriod);
-        const natVal = m === 'Overall Attendance %' ? overallNationalFor(cutoffPeriod)
-          : m === 'PP Attendance %' ? ppNationalFor(cutoffPeriod)
-          : natAvgVal(m);
-        if (schoolVal === null || natVal === null) return;
+        if (schoolVal === null || isNaN(schoolVal)) return;
+        const natVal = NatAvg.benchmark(m, cutoffPeriod);
+        if (natVal === null) { noNational.push(m); return; }
         const rawGap = schoolVal - natVal;
         const gap = LOWER_IS_BETTER.includes(m) ? -rawGap : rawGap;
         if (bestGap === null || gap > bestGap.gap) bestGap = { metric: m, gap, schoolVal, natVal };
@@ -424,11 +483,16 @@
         });
       }
 
-      const strengthCard = (bestGap && bestGap.gap >= GAP_THRESHOLD)
+      const noNatCard = natFailed
+        ? { metric: 'National comparison unavailable', detail: 'National averages could not be loaded', natfail: true }
+        : { metric: 'No national comparison', detail: `No national figures are available for ${PERIOD_DISPLAY[cutoffPeriod]}`, nonat: true };
+      const strengthCard = bestGap === null ? noNatCard
+        : (bestGap.gap >= GAP_THRESHOLD)
         ? { metric: bestGap.metric, detail: `${Math.abs(bestGap.gap).toFixed(1)}pp ahead of national (${bestGap.schoolVal}% vs ${bestGap.natVal}%)` }
         : { metric: 'No standout strength', detail: 'Nothing is significantly ahead of national this period' };
 
-      const concernCard = (worstGap && worstGap.gap <= -GAP_THRESHOLD)
+      const concernCard = worstGap === null ? noNatCard
+        : (worstGap.gap <= -GAP_THRESHOLD)
         ? { metric: worstGap.metric, detail: `${Math.abs(worstGap.gap).toFixed(1)}pp behind national (${worstGap.schoolVal}% vs ${worstGap.natVal}%)` }
         : { metric: 'No major concern', detail: 'Nothing is significantly behind national this period' };
 
@@ -444,8 +508,13 @@
           ? { metric: worstChange.metric, detail: `Dropped ${Math.abs(worstChange.change).toFixed(1)}pp since ${PERIOD_DISPLAY[prevPeriod]} (${worstChange.prev}% → ${worstChange.now}%)` }
           : { metric: 'No significant regression', detail: `Nothing worsened meaningfully since ${PERIOD_DISPLAY[prevPeriod]}` };
 
+      const missingNote = natFailed
+        ? `<div class="nat-note" id="execNatNote" style="grid-column:1/-1;margin-top:-6px;"><span class="chip nat-error">National averages could not be loaded</span> Strength / Main Concern cannot be compared with national (loading problem, not missing figures).</div>`
+        : noNational.length
+        ? `<div class="nat-note" id="execNatNote" style="grid-column:1/-1;margin-top:-6px;"><span class="chip rs-no-national">No national comparison for ${PERIOD_DISPLAY[cutoffPeriod]}</span> ${noNational.map(escapeHtml).join(', ')} (left out of Strength / Main Concern)</div>`
+        : '';
       document.getElementById('execSummary').innerHTML = `
-        <div class="exec-card strength">
+        <div class="exec-card strength${strengthCard.nonat ? ' nonat' : ''}${strengthCard.natfail ? ' natfail' : ''}">
           <div class="exec-label">Strength</div>
           <div class="exec-metric">${strengthCard.metric}</div>
           <div class="exec-detail">${strengthCard.detail}</div>
@@ -460,11 +529,12 @@
           <div class="exec-metric">${regressionCard.metric}</div>
           <div class="exec-detail">${regressionCard.detail}</div>
         </div>
-        <div class="exec-card concern">
+        <div class="exec-card concern${concernCard.nonat ? ' nonat' : ''}${concernCard.natfail ? ' natfail' : ''}">
           <div class="exec-label">Main Concern</div>
           <div class="exec-metric">${concernCard.metric}</div>
           <div class="exec-detail">${concernCard.detail}</div>
         </div>
+        ${missingNote}
       `;
     }
 
@@ -482,6 +552,13 @@
       const overallLatest = attVal(attendanceData, 'Overall Attendance %', cutoffPeriod);
       const nationalLatest = overallNationalFor(cutoffPeriod);
       const paLatest = attVal(attendanceData, 'Persistent Absence %', cutoffPeriod);
+      // V94: the SOAP's RAG bands against this half-term's national figure; lavender where there is none.
+      const vsNat = NatAvg.compare('Overall Attendance %', overallLatest, cutoffPeriod);
+      const vsNatValue = vsNat.state === 'rag' ? (vsNat.signed >= 0 ? '+' : '') + vsNat.signed.toFixed(1) + 'pp' : '—';
+      const vsNatSub = vsNat.state === 'load-error' ? 'National averages could not be loaded'
+        : vsNat.state === 'rag' ? 'National: ' + vsNat.national + '%'
+        : vsNat.state === 'no-benchmark' ? 'No national comparison available for ' + PERIOD_DISPLAY[cutoffPeriod]
+        : 'National: ' + (nationalLatest !== null ? nationalLatest + '%' : '—');
 
       document.getElementById('cardRow').innerHTML = `
         <div class="stat-card">
@@ -489,10 +566,10 @@
           <div class="value">${overallLatest !== null ? overallLatest + '%' : '—'}</div>
           <div class="sub">${PERIOD_DISPLAY[cutoffPeriod]}</div>
         </div>
-        <div class="stat-card">
+        <div class="stat-card ${vsNat.cls}"${vsNat.state === 'no-benchmark' ? ' title="' + SoapNatAvg.NO_BENCHMARK_TITLE + '"' : ''}>
           <div class="label">vs National</div>
-          <div class="value">${overallLatest !== null && nationalLatest !== null ? (overallLatest - nationalLatest >= 0 ? '+' : '') + (overallLatest - nationalLatest).toFixed(1) + 'pp' : '—'}</div>
-          <div class="sub">National: ${nationalLatest !== null ? nationalLatest + '%' : '—'}</div>
+          <div class="value">${vsNatValue}</div>
+          <div class="sub">${vsNatSub}</div>
         </div>
         <div class="stat-card">
           <div class="label">Persistent Absence</div>
@@ -517,7 +594,7 @@
           labels: shownPeriods.map(p => PERIOD_DISPLAY[p]),
           datasets: [
             { label: 'School', data: overallSeries, borderColor: trendColors[0], backgroundColor: 'rgba(26,122,110,0.1)', tension: 0.3, fill: true },
-            { label: 'National', data: nationalSeries, borderColor: trendColors[1], borderDash: [5,5], tension: 0.3, fill: false }
+            { label: 'National', data: nationalSeries, borderColor: trendColors[1], borderDash: [5,5], tension: 0.3, fill: false, spanGaps: true, pointRadius: natPointRadius(nationalSeries) }
           ]
         },
         options: { responsive: true, scales: { y: { min: trendScale.min, max: trendScale.max } }, plugins: { legend: { display: false } } }
@@ -544,7 +621,7 @@
           borderColor: '#5B6B7F',
           borderDash: [5,5],
           borderWidth: 2,
-          pointRadius: 0,
+          pointRadius: natPointRadius(ygNationalSeries),
           tension: 0,
           fill: false,
           spanGaps: true
@@ -567,7 +644,7 @@
       const sendSeries = shownPeriods.map(p => attVal(attendanceData, 'SEND Attendance %', p));
       const natMainSeries = shownPeriods.map(p => overallNationalFor(p));
       const natPPSeries = shownPeriods.map(p => ppNationalFor(p));
-      const natSEND = natAvgVal('SEND Attendance %');
+      const natSENDSeries = shownPeriods.map(p => NatAvg.benchmark('SEND Attendance %', p));
 
       const ppSendDatasets = [
         { label: 'Main Cohort', data: mainSeries, borderColor: PPSEND_COLORS[0], tension: 0.3, fill: false },
@@ -576,19 +653,19 @@
       ];
       const ppSendColorsForToggle = [...PPSEND_COLORS];
       if (natMainSeries.some(v => v !== null)) {
-        ppSendDatasets.push({ label: 'National (Main)', data: natMainSeries, borderColor: PPSEND_COLORS[0], borderDash: [5,5], pointRadius: 0, tension: 0, fill: false, spanGaps: true });
+        ppSendDatasets.push({ label: 'National (Main)', data: natMainSeries, borderColor: PPSEND_COLORS[0], borderDash: [5,5], pointRadius: natPointRadius(natMainSeries), tension: 0, fill: false, spanGaps: true });
         ppSendColorsForToggle.push(PPSEND_COLORS[0]);
       }
       if (natPPSeries.some(v => v !== null)) {
-        ppSendDatasets.push({ label: 'National (PP)', data: natPPSeries, borderColor: PPSEND_COLORS[1], borderDash: [5,5], pointRadius: 0, tension: 0, fill: false, spanGaps: true });
+        ppSendDatasets.push({ label: 'National (PP)', data: natPPSeries, borderColor: PPSEND_COLORS[1], borderDash: [5,5], pointRadius: natPointRadius(natPPSeries), tension: 0, fill: false, spanGaps: true });
         ppSendColorsForToggle.push(PPSEND_COLORS[1]);
       }
-      if (natSEND !== null) {
-        ppSendDatasets.push({ label: 'National (SEND)', data: shownPeriods.map(() => natSEND), borderColor: PPSEND_COLORS[2], borderDash: [5,5], pointRadius: 0, tension: 0, fill: false });
+      if (natSENDSeries.some(v => v !== null)) {
+        ppSendDatasets.push({ label: 'National (SEND)', data: natSENDSeries, borderColor: PPSEND_COLORS[2], borderDash: [5,5], pointRadius: natPointRadius(natSENDSeries), tension: 0, fill: false, spanGaps: true });
         ppSendColorsForToggle.push(PPSEND_COLORS[2]);
       }
 
-      const ppSendScale = computeYScale([mainSeries, ppSeries, sendSeries, natMainSeries, natPPSeries, [natSEND]]);
+      const ppSendScale = computeYScale([mainSeries, ppSeries, sendSeries, natMainSeries, natPPSeries, natSENDSeries]);
       CHARTS.ppSend = new Chart(document.getElementById('ppSendChart'), {
         type: 'line',
         data: { labels: shownPeriods.map(p => PERIOD_DISPLAY[p]), datasets: ppSendDatasets },
@@ -597,6 +674,17 @@
       CHARTS.ppSendToggle = CHARTS.ppSend;
       buildSeriesToggle('ppSendToggle', CHARTS.ppSend, ppSendColorsForToggle);
 
+      const missingFor = (row, series) => shownPeriods.filter((p, i) => series[i] === null || series[i] === undefined ? false : NatAvg.benchmark(row, p) === null);
+      setNatNote('trendNatNote', [{ label: 'Overall', periods: missingFor('Overall Attendance %', overallSeries) }]);
+      setNatNote('ygNatNote', [{ label: 'Year groups (whole-school national)', periods: shownPeriods.filter(p => YEAR_GROUPS.some(yg => attVal(attendanceData, yg + ' Attendance %', p) !== null) && overallNationalFor(p) === null) }]);
+      setNatNote('ppSendNatNote', [
+        { label: 'Main cohort', periods: missingFor('Overall Attendance %', mainSeries) },
+        { label: 'Pupil Premium', periods: missingFor('PP Attendance %', ppSeries) },
+        { label: 'SEND', periods: missingFor('SEND Attendance %', sendSeries) }
+      ]);
+
+      document.getElementById('ragKey').innerHTML = [['rs-exceptional', 'More than 2pp better than national'], ['rs-strong', '0.75–2pp better'], ['rs-expected', 'Within 0.75pp'], ['rs-attention', '0.75–2pp worse'], ['rs-urgent', 'More than 2pp worse']].concat(natFailed ? [] : [['rs-no-national', 'No national comparison available']])
+        .map(([c, t]) => `<span class="${c}">${t}</span>`).join('') + '<span style="padding-left:0">Compared with the national figure for the same half-term; for persistent absence lower is better.</span>';
       const table = document.getElementById('dataTable');
       table.innerHTML = `
         <thead><tr><th>Metric</th>${shownPeriods.map(p => `<th>${PERIOD_DISPLAY[p]}</th>`).join('')}</tr></thead>
@@ -604,7 +692,8 @@
           ${metrics.map(m => `
             <tr><td>${m}</td>${shownPeriods.map(p => {
               const v = attVal(attendanceData, m, p);
-              return `<td>${v !== null ? v + '%' : '—'}</td>`;
+              const cmp = NatAvg.compare(m, v, p);
+              return `<td class="${cmp.cls}"${cmp.state === 'no-benchmark' ? ' title="' + SoapNatAvg.NO_BENCHMARK_TITLE + '"' : ''}>${v !== null ? v + '%' : '—'}</td>`;
             }).join('')}</tr>
           `).join('')}
         </tbody>
@@ -649,6 +738,144 @@
 
     // Default view: the genuine latest period with real data
     renderForCutoff(periodsWithData[periodsWithData.length - 1]);
+    } // end buildAttendance
+
+    // ---------------- V94: GCSE and A Level / Post-16 sections ----------------
+    // Rules (bands, N/A years, 2025/26 comparison for PPE and Predicted, grade rows coloured from APS) come from achievement-core.js,
+    // which copies the Performance SOAP's. School data: achievement_data (this school only). National: resource_stats GCSE Results / A Level.
+    const AC = AchievementCore.create(achievementData, resourceStats);
+    const ACH = {
+      gcse: {
+        title: 'GCSE', category: 'GCSE Outcomes', natCategory: 'GCSE Results', rows: AchievementCore.GCSE_ROWS,
+        charts: [
+          { title: 'Progress 8', series: [['Progress 8', 'All pupils', 'school'], ['Progress 8 - Disadvantaged', 'Disadvantaged', 'dis']], dp: 2 },
+          { title: 'Attainment 8 average grade', series: [['Attainment 8 Average Grade', 'All pupils', 'school'], ['Attainment 8 Average Grade - Disadvantaged', 'Disadvantaged', 'dis']], dp: 1 },
+          { title: 'English & Maths grade 4+ %', series: [['English & Maths Grade 4+ %', 'All pupils', 'school'], ['English & Maths Grade 4+ % - Disadvantaged', 'Disadvantaged', 'dis']], dp: 0 },
+          { title: 'English & Maths grade 5+ %', series: [['English & Maths Grade 5+ %', 'All pupils', 'school'], ['English & Maths Grade 5+ % - Disadvantaged', 'Disadvantaged', 'dis']], dp: 0 },
+          { title: 'EBacc entry %', series: [['EBacc Entry %', 'All pupils', 'school']], dp: 0 },
+          { title: 'EBacc average point score', series: [['EBacc APS', 'All pupils', 'school']], dp: 2 }
+        ],
+        note: 'Progress 8 is not available (school or national) for 2024/25 and 2025/26. PPE and Predicted results appear when they have been entered and are compared with the 2025/26 national figure. Disadvantaged outcomes are shown where entered.'
+      },
+      alevel: {
+        title: 'A Level / Post-16', category: 'Post-16 Outcomes', natCategory: 'A Level', rows: AchievementCore.POST16_ROWS,
+        charts: [
+          { title: 'A Level average point score (per entry)', series: [['A Level APS (Per Entry)', 'School', 'school']], dp: 2 },
+          { title: 'A*–A %', series: [['A*–A %', 'School', 'school']], dp: 0 },
+          { title: 'A*–B %', series: [['A*–B %', 'School', 'school']], dp: 0 },
+          { title: 'A*–C %', series: [['A*–C %', 'School', 'school']], dp: 0 },
+          { title: 'A*–E %', series: [['A*–E %', 'School', 'school']], dp: 0 },
+          { title: 'Applied General average point score (per entry)', series: [['Applied General APS (Per Entry)', 'School', 'school']], dp: 2 }
+        ],
+        note: 'Average grades are shown as labels in the table and take the colour of their point-score row; the charts show point scores. Disadvantaged outcomes are not collected for Post-16. PPE and Predicted results appear when entered and are compared with the 2025/26 national figure.'
+      }
+    };
+    const ACH_COLORS = { school: '#1A7A6E', dis: '#C97B3E', natschool: '#5B6B7F', natdis: '#A07A52' };
+    const ACH_KEY_ITEMS = [['rs-exceptional', 'Well above national'], ['rs-strong', 'Above'], ['rs-expected', 'Close to national'], ['rs-attention', 'Below'], ['rs-urgent', 'Well below']];
+
+    function buildAchievement(kind) {
+      const cfg = ACH[kind];
+      const el = document.getElementById('sec-' + kind);
+      if (achievementRes.error) {
+        el.innerHTML = `<div class="page-title">${cfg.title}</div><div class="empty-msg">Could not load results — you may not have access to this school's results.</div>`;
+        console.error(achievementRes.error);
+        return;
+      }
+      if (!AC.hasAnyData(cfg.category, cfg.rows)) {
+        el.innerHTML = `<div class="page-title">${cfg.title}</div><div class="page-sub">Results for ${escapeHtml(school.name || 'this school')}.</div><div class="empty-msg">No ${cfg.title} results have been entered yet — once they are, this page will fill in automatically.</div>`;
+        return;
+      }
+      const natBanner = natFailed ? `<div class="nat-note"><span class="chip nat-error">National figures could not be loaded</span> ${escapeHtml(NAT_FAIL_MSG)}</div>` : '';
+      const cols = AC.columns(cfg.category, cfg.rows);
+      const years = cols.filter(c => AchievementCore.YEARS.indexOf(c) >= 0);
+      const extra = cols.filter(c => AchievementCore.YEARS.indexOf(c) < 0);
+      const fmt = (n, dp) => (n === null || n === undefined) ? '—' : Number(n).toFixed(dp);
+
+      // Headline: best and weakest comparable measure in the latest year that has any (banded rows only)
+      function headline() {
+        for (let yi = years.length - 1; yi >= 0; yi--) {
+          const y = years[yi];
+          const items = [];
+          cfg.rows.forEach(r => {
+            const bands = AchievementCore.GCSE_COLOUR_BANDS[r];
+            if (!bands || AC.isNA(r, y)) return;
+            const sv = parseFloat(AC.schoolValue(cfg.category, r, y)), nv = parseFloat(AC.nationalValue(cfg.natCategory, r, y));
+            if (isNaN(sv) || isNaN(nv)) return;
+            items.push({ r, y, diff: sv - nv, ratio: (sv - nv) / bands.high, cls: AC.colourClass(cfg.category, cfg.natCategory, r, y), sv, nv });
+          });
+          if (items.length) {
+            items.sort((a, b) => b.ratio - a.ratio);
+            return { y, best: items[0], worst: items[items.length - 1] };
+          }
+        }
+        return null;
+      }
+      const unit = r => r.indexOf('%') >= 0 ? 'pp' : '';
+      const sgn = d => (d >= 0 ? '+' : '') + Number(d.toFixed(2)) + unit;
+      const hd = headline();
+      let strengthHtml, concernHtml;
+      if (!hd) {
+        const none = natFailed ? '<div class="exec-metric">National comparison unavailable</div><div class="exec-detail">National figures could not be loaded</div>' : '<div class="exec-metric">No national comparison</div><div class="exec-detail">No national figures are available for the years entered</div>';
+        strengthHtml = `<div class="exec-card strength nonat"><div class="exec-label">Strength</div>${none}</div>`;
+        concernHtml = `<div class="exec-card concern nonat"><div class="exec-label">Main Concern</div>${none}</div>`;
+      } else {
+        const good = hd.best.cls === 'rs-exceptional' || hd.best.cls === 'rs-strong';
+        const bad = hd.worst.cls === 'rs-attention' || hd.worst.cls === 'rs-urgent';
+        strengthHtml = `<div class="exec-card strength"><div class="exec-label">Strength · ${hd.y}</div><div class="exec-metric">${good ? escapeHtml(hd.best.r) : 'No standout strength'}</div><div class="exec-detail">${good ? sgn(hd.best.diff) + ' vs national (' + hd.best.sv + ' vs ' + hd.best.nv + ')' : 'Nothing is clearly above national in ' + hd.y}</div></div>`;
+        concernHtml = `<div class="exec-card concern"><div class="exec-label">Main Concern · ${hd.y}</div><div class="exec-metric">${bad ? escapeHtml(hd.worst.r) : 'No major concern'}</div><div class="exec-detail">${bad ? sgn(hd.worst.diff) + ' vs national (' + hd.worst.sv + ' vs ' + hd.worst.nv + ')' : 'Nothing is clearly below national in ' + hd.y}</div></div>`;
+      }
+
+      // Table in the SOAP's layout: School | National for each year, then PPE1 / PPE2 / Predicted (school only, compared with 2025/26 national)
+      let thead1 = '<tr><th rowspan="2">Measure</th>' + years.map(y => `<th colspan="2">${y}</th>`).join('') + (extra.length ? `<th colspan="${extra.length}">2026/27</th>` : '') + '</tr>';
+      let thead2 = '<tr>' + years.map(() => '<th class="sub">School</th><th class="sub">National</th>').join('') + extra.map(c => `<th class="sub">${c}</th>`).join('') + '</tr>';
+      const body = cfg.rows.map(r => {
+        const cells = years.map(y => {
+          const na = AC.isNA(r, y);
+          const sv = na ? 'N/A' : AC.schoolValue(cfg.category, r, y);
+          const nv = na ? 'N/A' : AC.nationalValue(cfg.natCategory, r, y);
+          const cls = na ? '' : AC.colourClass(cfg.category, cfg.natCategory, r, y);
+          return `<td class="num ${cls}">${escapeHtml(sv === null ? '—' : sv)}</td><td class="num natcol">${escapeHtml(nv === null ? '—' : nv)}</td>`;
+        }).join('') + extra.map(c => {
+          const sv = AC.schoolValue(cfg.category, r, c);
+          const cls = AC.colourClass(cfg.category, cfg.natCategory, r, c);
+          return `<td class="num ${cls}">${escapeHtml(sv === null ? '—' : sv)}</td>`;
+        }).join('');
+        return `<tr><td>${escapeHtml(r)}</td>${cells}</tr>`;
+      }).join('');
+
+      // Charts: only measures the school has data for
+      const chartSpecs = cfg.charts.filter(c => c.series.some(([row]) => AC.schoolSeries(cfg.category, row, cols).some(v => v !== null)));
+      el.innerHTML = `
+        <div class="page-header-row"><div>
+          <div class="page-title">${cfg.title}</div>
+          <div class="page-sub">Live results for ${escapeHtml(school.name || 'this school')} against national — updates automatically as results are entered.</div>
+        </div></div>
+        ${natBanner}
+        <div class="exec-summary" style="grid-template-columns:repeat(2,1fr);">${strengthHtml}${concernHtml}</div>
+        ${chartSpecs.map((c, i) => `<div class="chart-panel"><h3>${escapeHtml(c.title)}</h3><canvas id="ach-${kind}-${i}" height="80"></canvas></div>`).join('')}
+        <div class="chart-panel">
+          <h3>${cfg.title} outcomes — school and national</h3>
+          <div style="overflow-x:auto;"><table class="data-table" id="ach-table-${kind}"><thead>${thead1}${thead2}</thead><tbody>${body}</tbody></table></div>
+          <div class="rag-key">${ACH_KEY_ITEMS.map(([c, t]) => `<span class="${c}">${t}</span>`).join('')}<span style="padding-left:0">Banded as in the Performance SOAP; National is never shaded.</span></div>
+          <p class="section-note">${escapeHtml(cfg.note)}</p>
+        </div>`;
+      chartSpecs.forEach((c, i) => {
+        const datasets = [];
+        c.series.forEach(([row, label, key]) => {
+          datasets.push({ label: label, data: AC.schoolSeries(cfg.category, row, cols), borderColor: ACH_COLORS[key], backgroundColor: ACH_COLORS[key], tension: 0.2, fill: false, spanGaps: true, pointRadius: 4 });
+          const nat = AC.nationalSeries(cfg.natCategory, row, cols);
+          if (nat.some(v => v !== null)) datasets.push({ label: 'National' + (c.series.length > 1 ? ' (' + label.toLowerCase() + ')' : ''), data: nat, borderColor: ACH_COLORS['nat' + key] || '#5B6B7F', borderDash: [5, 5], tension: 0.2, fill: false, spanGaps: true, pointRadius: natPointRadius(nat) });
+        });
+        CHARTS['ach-' + kind + '-' + i] = new Chart(document.getElementById('ach-' + kind + '-' + i), {
+          type: 'line',
+          data: { labels: cols, datasets },
+          options: { responsive: true, plugins: { legend: { display: true } } }
+        });
+      });
+    }
+
+    // Open the section asked for by the link (default Attendance); the others build when first opened.
+    showSection(requestedSection);
   }
 
   init();
