@@ -109,6 +109,8 @@
   .rs-expected { background: #E6EEDD; color: #1B2A4A; }
   .rs-attention { background: #FBE1C6; color: #1B2A4A; }
   .rs-urgent { background: #F3B8B8; color: #1B2A4A; }
+  /* Revision 3: a cell with no national benchmark is shaded with the contextual purple scale (rs-ctx-*, as Behaviour) against the school's own
+     row; rs-no-national is now only a neutral marker class and has no styling. No lavender, no dashed outline, no dagger. */
   .rs-ctx-1 { background: #FAF8FC; color: #1B2A4A; }
   .rs-ctx-2 { background: #F1EAF7; color: #1B2A4A; }
   .rs-ctx-3 { background: #E6D9F0; color: #1B2A4A; }
@@ -326,103 +328,10 @@
 </div>
 
 <script src="absence-cover.js"></script>
-<script>
-  function escapeHtml(value) {
-    return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
-
-  const SUPABASE_URL = 'https://caopycszjzrmwhxxvtpx.supabase.co';
-  const SUPABASE_KEY = 'sb_publishable_2CTGR0PKyRPpSk59lcr3sA_hvvUDX97';
-  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-  const PERIODS = ['AUT1 26', 'AUT2 26', 'SPR1 27', 'SPR2 27', 'SUM1 27', 'SUM2 27'];
-
-  // Builds a mini table. rows: [label, ...]. cols: [label, ...].
-  // valueFn(rowLabel, colLabel) => cell value or null. If dataset is null, every cell shows '—' (not-yet-available placeholder).
-  // cellClassFn(rowLabel, colLabel, value) => optional CSS class to colour that specific cell
-  function miniTable(cols, rows, valueFn, wrapHeaders, cellClassFn, extraClass) {
-    let html = `<table class="mini${wrapHeaders ? ' wrap-headers' : ''}${extraClass ? ' ' + extraClass : ''}"><thead><tr><th></th>`;
-    cols.forEach(c => html += `<th>${escapeHtml(c)}</th>`);
-    html += '</tr></thead><tbody>';
-    rows.forEach(r => {
-      html += `<tr><td class="rowlabel">${escapeHtml(AbsenceCover.labelFor(r))}</td>`;
-      cols.forEach((c, idx) => {
-        const v = valueFn ? valueFn(r, c, idx) : null;
-        const cls = cellClassFn ? (cellClassFn(r, c, v) || '') : '';
-        html += `<td class="${cls}">${escapeHtml(v ?? '—')}</td>`;
-      });
-      html += '</tr>';
-    });
-    html += '</tbody></table>';
-    return html;
-  }
-
-  // Like miniTable, but for GCSE/Post-16 Outcomes specifically — each year has a
-  // paired "Nat" column, so the header becomes two rows: the year merged across
-  // both, then "School" / "National Average" underneath. Whatever's left after
-  // the last year pair (PPE1, PPE2, Predicted) is grouped under one merged
-  // "2026/27" label, since they all belong to the current assessment cycle.
-  function gcseTrailingStart(cols) {
-    let i = 0;
-    while (i < cols.length && cols[i + 1] === 'Nat') i += 2;
-    return i;
-  }
-  function gcseMiniTable(cols, rows, valueFn, cellClassFn, extraClass) {
-    const trailingStart = gcseTrailingStart(cols);
-    let html = `<table class="mini${extraClass ? ' ' + extraClass : ''}"><thead>`;
-    html += '<tr><th rowspan="2"></th>';
-    let i = 0;
-    while (i < cols.length) {
-      if (cols[i + 1] === 'Nat') {
-        html += `<th colspan="2" class="gcse-divider gcse-year-label">${cols[i]}</th>`;
-        i += 2;
-      } else {
-        const remaining = cols.length - trailingStart;
-        html += `<th colspan="${remaining}" class="gcse-divider gcse-year-label">2026/27</th>`;
-        i = cols.length;
-      }
-    }
-    html += '</tr><tr>';
-    i = 0;
-    while (i < cols.length) {
-      if (cols[i + 1] === 'Nat') {
-        html += '<th class="gcse-divider">School</th><th>Nat Avg</th>';
-        i += 2;
-      } else {
-        html += `<th${i === trailingStart ? ' class="gcse-divider"' : ''}>${cols[i]}</th>`;
-        i += 1;
-      }
-    }
-    html += '</tr></thead><tbody>';
-    rows.forEach(r => {
-      html += `<tr><td class="rowlabel">${escapeHtml(AbsenceCover.labelFor(r))}</td>`;
-      cols.forEach((c, idx) => {
-        const v = valueFn ? valueFn(r, c, idx) : null;
-        const cls = cellClassFn ? (cellClassFn(r, c, v) || '') : '';
-        const divider = (idx === trailingStart || (c !== 'Nat' && cols[idx + 1] === 'Nat')) ? ' gcse-divider' : '';
-        html += `<td class="${cls}${divider}">${escapeHtml(v ?? '—')}</td>`;
-      });
-      html += '</tr>';
-    });
-    html += '</tbody></table>';
-    return html;
-  }
-
-  let panelCounter = 0;
-  function subpanel(title, tableHtml, flexBasis, navyTitle, titleButton) {
-    if (navyTitle) {
-      return `<div class="subpanel"${flexBasis ? ` style="flex:${flexBasis};"` : ''}><div class="subpanel-title-navy">${title}</div>${tableHtml}</div>`;
-    }
-    const id = 'panel-src-' + (panelCounter++);
-    return `<div class="subpanel"${flexBasis ? ` style="flex:${flexBasis};"` : ''}>
-      <div class="subpanel-title" style="cursor:zoom-in;" onclick="openPanelModal('${id}', event, '${title.replace(/'/g, "\\'")}')">${title}${titleButton || ''} <span style="float:right;opacity:0.85;font-size:7px;text-transform:none;letter-spacing:0;">🔍 Zoom</span></div>
-      <div id="${id}">${tableHtml}</div>
-    </div>`;
-  }
-
-  function panel(title, innerHtml, flexBasis) {
-    return `<div class="panel" style="${flexBasis ? 'flex:' + flexBasis + ';' : ''}"><div class="panel-title">${title}</div>${innerHtml}</div>`;
-  }
-
+<script src="natavg-core.js"></script>
+<script id="soap-display-script">
+  /* SOAP display script: panel pop-ups and Key pop-ups only. This is the one script a frozen (published or exemplar) copy keeps; it holds no query, no
+     rule, no threshold and no publishing code. */
   const TITLE_TO_KEY_SECTION = {
     'Pupil Profile': 'pupilProfile',
     'Workforce': 'workforce',
@@ -451,10 +360,7 @@
     document.getElementById('panelModalBody').innerHTML = source.innerHTML;
     const modalTitle = document.getElementById('panelModalTitle');
     modalTitle.textContent = title || '';
-    // V68: show the inspected date in the zoom header for either Ofsted framework.
     if (title === 'Ofsted & Self-Evaluation' || title === 'Ofsted &amp; Self-Evaluation' || title === 'Ofsted vs Self-Evaluation') {
-      // The Ofsted source is a sibling of its header inside a .panel,
-      // not inside a .subpanel. Read only the immediately preceding header.
       const header = source.previousElementSibling;
       const dateBadge = header && header.classList.contains('subpanel-title')
         ? header.querySelector('.ofsted-header-date') : null;
@@ -585,13 +491,22 @@
       ]
     },
     attendanceNational: {
-      text: 'Overall Attendance %, Persistent Absence %, PP Attendance %, PP Persistent Absence %, SEND Attendance %, SEND Persistent Absence % and every year group are all shaded against the National Averages table, in percentage points — for attendance, higher than national is better; for persistent absence, lower is better.',
-      swatches: [
-        { cls: 'rs-exceptional', label: 'More than 2% better than national' },
-        { cls: 'rs-strong', label: '0.75–2% better than national' },
-        { cls: 'rs-expected', label: 'Within 0.75% of national' },
-        { cls: 'rs-attention', label: '0.75–2% worse than national' },
-        { cls: 'rs-urgent', label: 'More than 2% worse than national' }
+      text: 'Overall Attendance %, Persistent Absence %, PP Attendance %, PP Persistent Absence %, SEND Attendance %, SEND Persistent Absence % and every year group are shaded against the national figure for the same half-term (and the manually entered national YTD figure in the YTD column), in percentage points — for attendance, higher than national is better; for persistent absence, lower is better. Year groups are compared with whole-school national attendance. Where no national figure is available for a period, the cell is shaded on the purple scale instead (the same scale as Behaviour), against the school\'s own results in that row across the half-terms shown: the darker the purple, the stronger the result (highest attendance, lowest persistent absence). A purple cell is therefore not compared with national. A cell with no shading has no national figure and the row shows no variation to shade.',
+      groups: [
+        { heading: 'Compared with the national figure for the same half-term', swatches: [
+          { cls: 'rs-exceptional', label: 'More than 2% better than national' },
+          { cls: 'rs-strong', label: '0.75–2% better than national' },
+          { cls: 'rs-expected', label: 'Within 0.75% of national' },
+          { cls: 'rs-attention', label: '0.75–2% worse than national' },
+          { cls: 'rs-urgent', label: 'More than 2% worse than national' }
+        ]},
+        { heading: 'No national figure for that period — purple scale, darker = stronger result', swatches: [
+          { cls: 'rs-ctx-5', label: 'Darkest — strongest result in the row' },
+          { cls: 'rs-ctx-4', label: 'Dark' },
+          { cls: 'rs-ctx-3', label: 'Mid' },
+          { cls: 'rs-ctx-2', label: 'Light' },
+          { cls: 'rs-ctx-1', label: 'Lightest — weakest result in the row' }
+        ]}
       ]
     }
   };
@@ -610,6 +525,104 @@
   }
   function closeCtxKey() {
     document.getElementById('ctxKeyModal').style.display = 'none';
+  }
+</script>
+<script>
+  function escapeHtml(value) {
+    return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  const SUPABASE_URL = 'https://caopycszjzrmwhxxvtpx.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_2CTGR0PKyRPpSk59lcr3sA_hvvUDX97';
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const PERIODS = ['AUT1 26', 'AUT2 26', 'SPR1 27', 'SPR2 27', 'SUM1 27', 'SUM2 27'];
+
+  // Builds a mini table. rows: [label, ...]. cols: [label, ...].
+  // valueFn(rowLabel, colLabel) => cell value or null. If dataset is null, every cell shows '—' (not-yet-available placeholder).
+  // cellClassFn(rowLabel, colLabel, value) => optional CSS class to colour that specific cell
+  function miniTable(cols, rows, valueFn, wrapHeaders, cellClassFn, extraClass) {
+    let html = `<table class="mini${wrapHeaders ? ' wrap-headers' : ''}${extraClass ? ' ' + extraClass : ''}"><thead><tr><th></th>`;
+    cols.forEach(c => html += `<th>${escapeHtml(c)}</th>`);
+    html += '</tr></thead><tbody>';
+    rows.forEach(r => {
+      html += `<tr><td class="rowlabel">${escapeHtml(AbsenceCover.labelFor(r))}</td>`;
+      cols.forEach((c, idx) => {
+        const v = valueFn ? valueFn(r, c, idx) : null;
+        const cls = cellClassFn ? (cellClassFn(r, c, v) || '') : '';
+        const noNatTitle = cls.indexOf('rs-no-national') >= 0 ? ' title="' + SoapNatAvg.NO_BENCHMARK_TITLE + '"' : '';
+        html += `<td class="${cls}"${noNatTitle}>${escapeHtml(v ?? '—')}</td>`;
+      });
+      html += '</tr>';
+    });
+    html += '</tbody></table>';
+    return html;
+  }
+
+  // Like miniTable, but for GCSE/Post-16 Outcomes specifically — each year has a
+  // paired "Nat" column, so the header becomes two rows: the year merged across
+  // both, then "School" / "National Average" underneath. Whatever's left after
+  // the last year pair (PPE1, PPE2, Predicted) is grouped under one merged
+  // "2026/27" label, since they all belong to the current assessment cycle.
+  function gcseTrailingStart(cols) {
+    let i = 0;
+    while (i < cols.length && cols[i + 1] === 'Nat') i += 2;
+    return i;
+  }
+  function gcseMiniTable(cols, rows, valueFn, cellClassFn, extraClass) {
+    const trailingStart = gcseTrailingStart(cols);
+    let html = `<table class="mini${extraClass ? ' ' + extraClass : ''}"><thead>`;
+    html += '<tr><th rowspan="2"></th>';
+    let i = 0;
+    while (i < cols.length) {
+      if (cols[i + 1] === 'Nat') {
+        html += `<th colspan="2" class="gcse-divider gcse-year-label">${cols[i]}</th>`;
+        i += 2;
+      } else {
+        const remaining = cols.length - trailingStart;
+        html += `<th colspan="${remaining}" class="gcse-divider gcse-year-label">2026/27</th>`;
+        i = cols.length;
+      }
+    }
+    html += '</tr><tr>';
+    i = 0;
+    while (i < cols.length) {
+      if (cols[i + 1] === 'Nat') {
+        html += '<th class="gcse-divider">School</th><th>Nat Avg</th>';
+        i += 2;
+      } else {
+        html += `<th${i === trailingStart ? ' class="gcse-divider"' : ''}>${cols[i]}</th>`;
+        i += 1;
+      }
+    }
+    html += '</tr></thead><tbody>';
+    rows.forEach(r => {
+      html += `<tr><td class="rowlabel">${escapeHtml(AbsenceCover.labelFor(r))}</td>`;
+      cols.forEach((c, idx) => {
+        const v = valueFn ? valueFn(r, c, idx) : null;
+        const cls = cellClassFn ? (cellClassFn(r, c, v) || '') : '';
+        const divider = (idx === trailingStart || (c !== 'Nat' && cols[idx + 1] === 'Nat')) ? ' gcse-divider' : '';
+        html += `<td class="${cls}${divider}">${escapeHtml(v ?? '—')}</td>`;
+      });
+      html += '</tr>';
+    });
+    html += '</tbody></table>';
+    return html;
+  }
+
+  let panelCounter = 0;
+  function subpanel(title, tableHtml, flexBasis, navyTitle, titleButton) {
+    if (navyTitle) {
+      return `<div class="subpanel"${flexBasis ? ` style="flex:${flexBasis};"` : ''}><div class="subpanel-title-navy">${title}</div>${tableHtml}</div>`;
+    }
+    const id = 'panel-src-' + (panelCounter++);
+    return `<div class="subpanel"${flexBasis ? ` style="flex:${flexBasis};"` : ''}>
+      <div class="subpanel-title" style="cursor:zoom-in;" onclick="openPanelModal('${id}', event, '${title.replace(/'/g, "\\'")}')">${title}${titleButton || ''} <span style="float:right;opacity:0.85;font-size:7px;text-transform:none;letter-spacing:0;">🔍 Zoom</span></div>
+      <div id="${id}">${tableHtml}</div>
+    </div>`;
+  }
+
+  function panel(title, innerHtml, flexBasis) {
+    return `<div class="panel" style="${flexBasis ? 'flex:' + flexBasis + ';' : ''}"><div class="panel-title">${title}</div>${innerHtml}</div>`;
   }
 
   async function init() {
@@ -712,91 +725,18 @@
       const row = attendanceData.find(r => r.category === category && r.metric === metric && r.period === period);
       return row ? row.value : null;
     }
-    // Maps each attendance row to its National Averages equivalent, and whether a
-    // higher figure is better (Attendance) or worse (Persistent Absence).
-    // Rows that compare against the new National Averages table (resource_stats),
-    // with direction flipped for Persistent Absence rows since lower is better there.
-    const ATTENDANCE_NATIONAL_MAPPING = {
-      'Persistent Absence %': { metric: 'Persistent Absence %', reverse: true },
-      'PP Persistent Absence %': { metric: 'PP Persistent Absence %', reverse: true },
-      'SEND Attendance %': { metric: 'SEND Attendance %', reverse: false },
-      'SEND Persistent Absence %': { metric: 'SEND Persistent Absence %', reverse: true }
-    };
-    // Overall Attendance and every year group compare against a term-specific
-    // national figure where one has been added (metric "Overall National
-    // Attendance", matched to the exact period) — falling back to the old
-    // flat "Overall Attendance %" figure for any term that doesn't have its
-    // own row yet, so periods without period-specific data still show something
-    // sensible rather than nothing at all.
-    function overallNationalFor(period) {
-      const specific = natAvgValForPeriod('Overall National Attendance', period);
-      return specific !== null ? specific : natAvgVal('Overall Attendance %');
-    }
-    function ppNationalFor(period) {
-      const specific = natAvgValForPeriod('PP National Attendance', period);
-      return specific !== null ? specific : natAvgVal('PP Attendance %');
-    }
-    // National YTD — averages the national figure only across periods the
-    // school itself has actually reported for that same metric, so it's a
-    // fair like-for-like comparison against the school's own YTD (which is
-    // also just an average of the periods entered so far, not the full year).
-    function nationalYtdAverage(lookupFn, schoolMetric) {
-      let sum = 0, count = 0;
-      PERIODS.forEach(p => {
-        const schoolHasData = attVal('Attendance Percentages', schoolMetric, p) !== null;
-        if (!schoolHasData) return;
-        const v = parseFloat(lookupFn(p));
-        if (!isNaN(v)) { sum += v; count++; }
-      });
-      return count ? (Math.round((sum / count) * 10) / 10).toFixed(1) : null;
-    }
-    function diffToRatingClass(diff) {
-      if (diff > 2) return 'rs-exceptional';
-      if (diff > 0.75) return 'rs-strong';
-      if (diff >= -0.75) return 'rs-expected';
-      if (diff >= -2) return 'rs-attention';
-      return 'rs-urgent';
-    }
-    // Colours an attendance figure. Persistent Absence %, PP Attendance %, PP
-    // Persistent Absence %, SEND Attendance % and SEND Persistent Absence % compare
-    // against National Averages (resource_stats), a flat figure not tied to a
-    // Persistent Absence %, PP Attendance %, PP Persistent Absence %, SEND
-    // Attendance % and SEND Persistent Absence % are shaded against the
-    // National Averages table (resource_stats), a flat figure not tied to a
-    // period. Overall Attendance % and every year group are ALSO shaded
-    // against the National Averages table now — previously they compared
-    // against a school-entered "National Attendance %" field, but that's
-    // been retired: schools no longer type in their own guess at a national
-    // figure, since it's centrally managed here and applies consistently
-    // across every school instead.
-    function attendanceNationalDiffClass(row, value, period) {
-      if (ATTENDANCE_NATIONAL_MAPPING[row]) {
-        const mapping = ATTENDANCE_NATIONAL_MAPPING[row];
-        const rawNational = natAvgVal(mapping.metric);
-        const national = parseFloat(rawNational);
-        const raw = parseFloat(value);
-        if (isNaN(national)) {
-          console.warn(`No National Averages match for metric "${mapping.metric}" (row "${row}") — check the metric name in your National Averages table matches exactly, including capitalisation and spacing.`);
-          return '';
-        }
-        if (isNaN(raw)) return '';
-        const diff = mapping.reverse ? (national - raw) : (raw - national);
-        return diffToRatingClass(diff);
-      }
-      if (row === 'Overall Attendance %' || /^Year \d+ Attendance %$/.test(row)) {
-        const raw = parseFloat(value);
-        const national = parseFloat(period === 'YTD' ? nationalYtdAverage(overallNationalFor, 'Overall Attendance %') : overallNationalFor(period));
-        if (isNaN(raw) || isNaN(national)) return '';
-        return diffToRatingClass(raw - national);
-      }
-      if (row === 'PP Attendance %') {
-        const raw = parseFloat(value);
-        const national = parseFloat(period === 'YTD' ? nationalYtdAverage(ppNationalFor, 'PP Attendance %') : ppNationalFor(period));
-        if (isNaN(raw) || isNaN(national)) return '';
-        return diffToRatingClass(raw - national);
-      }
-      return '';
-    }
+    // V94: attendance benchmarking now lives in natavg-core.js (shared with the Attendance dashboard and the public exemplar).
+    // A half-term figure compares with the national figure for the SAME half-term; a YTD figure compares with the manually
+    // entered national YTD figure (never calculated); the stored 2022-2025 figures are never used, and are not a fallback.
+    // Where the school has a figure but no usable national figure exists, the cell takes the Behaviour purple scale against the school's own row (rs-ctx-*, Revision 3).
+    // RAG thresholds and direction are the V93 values, unchanged.
+    const NatAvg = SoapNatAvg.create(resourceStats);
+    function overallNationalFor(period) { return NatAvg.display(SoapNatAvg.OVERALL_METRIC, period); }
+    function ppNationalFor(period) { return NatAvg.display(SoapNatAvg.PP_METRIC, period); }
+    function diffToRatingClass(diff) { return SoapNatAvg.diffToRatingClass(diff); }
+    // Revision 3: rowValues = this row's own values across the six half-terms; used only to shade a cell with no national figure (purple scale).
+    function attendanceRowValues(row) { return PERIODS.map(p => attVal('Attendance Percentages', row, p)); }
+    function attendanceNationalDiffClass(row, value, period) { return NatAvg.compare(row, value, period, attendanceRowValues(row)).cls; }
 
     // Safeguarding value lookup helper
     function sgVal(category, metric, period) {
@@ -855,37 +795,6 @@
         if (c === 'Nat') { natCount += 1; return `Nat${natCount}`; }
         return c;
       });
-    }
-    // National Averages lookup helper — reads the admin-managed global reference
-    // table (resource_stats), not per-school data. Ignores period, since this
-    // figure applies flat across every half-term rather than varying by period.
-    function natAvgVal(metric) {
-      const row = resourceStats.find(r => r.category === 'National Averages' && r.metric === metric);
-      return row ? row.value : null;
-    }
-    // Understands the natural ways someone might type a term — "AUT 1 2026",
-    // "Autumn 1 2026", "aut1 26" — and maps them all to the same internal key
-    // (e.g. "AUT1 26"), so a period-specific National Averages row doesn't
-    // silently fail to match just because it wasn't typed in the exact
-    // internal format.
-    function normalizePeriodInput(str) {
-      if (!str) return null;
-      const m = String(str).toUpperCase().match(/(AUT|SPR|SUM)\D*(1|2)\D*(\d{2,4})/);
-      if (!m) return null;
-      let [, season, num, year] = m;
-      if (year.length === 4) year = year.slice(-2);
-      return `${season}${num} ${year}`;
-    }
-    // Period-specific National Averages lookup — matches both metric name and
-    // period (using the flexible period matching above), falling back to null
-    // if no row exists yet for that specific term.
-    function natAvgValForPeriod(metric, periodKey) {
-      const row = resourceStats.find(r =>
-        r.category === 'National Averages' &&
-        r.metric === metric &&
-        normalizePeriodInput(r.period) === periodKey
-      );
-      return row ? row.value : null;
     }
     // GCSE Results / A Level national averages — unlike Attendance, these vary by
     // year, so period must match exactly (e.g. "2022/23").
@@ -1338,7 +1247,7 @@
     const behRows = ['Internal Removal Events — Total','Internal Removal Events — PP','Internal Removal Events — SEND','Suspensions — Total','Suspensions — PP','Suspensions — SEND','Permanent Exclusions — Total','Permanent Exclusions — PP','Permanent Exclusions — SEND','Late Arrivals / Punctuality Events'];
     const attendancePanel = panel('Attendance &amp; Behaviour', `
       <div class="subpanel-row">
-        ${subpanel('Attendance — Key Metrics', miniTable([...PERIODS,'YTD'], attRows, (r,c) => r === 'National Attendance %' ? (c === 'YTD' ? nationalYtdAverage(overallNationalFor, 'Overall Attendance %') : overallNationalFor(c)) : r === 'PP National Attendance %' ? (c === 'YTD' ? nationalYtdAverage(ppNationalFor, 'PP Attendance %') : ppNationalFor(c)) : attVal('Attendance Percentages', r, c), false, (r,c,v) => (r === 'National Attendance %' || r === 'PP National Attendance %') ? '' : attendanceNationalDiffClass(r, v, c)), 1, undefined, ` <button type="button" class="ctx-key-btn" onclick="event.stopPropagation(); openCtxKey('attendanceNational');">Key</button>`)}
+        ${subpanel('Attendance — Key Metrics', miniTable([...PERIODS,'YTD'], attRows, (r,c) => r === 'National Attendance %' ? overallNationalFor(c) : r === 'PP National Attendance %' ? ppNationalFor(c) : attVal('Attendance Percentages', r, c), false, (r,c,v) => (r === 'National Attendance %' || r === 'PP National Attendance %') ? '' : attendanceNationalDiffClass(r, v, c)), 1, undefined, ` <button type="button" class="ctx-key-btn" onclick="event.stopPropagation(); openCtxKey('attendanceNational');">Key</button>`)}
         ${subpanel('Attendance by Year Group', miniTable([...PERIODS,'YTD'], attYGRows, (r,c) => attVal('Attendance Percentages', r, c), false, (r,c,v) => attendanceNationalDiffClass(r, v, c), 'narrow-periods tight-rowlabel'), 1, undefined, ` <button type="button" class="ctx-key-btn" onclick="event.stopPropagation(); openCtxKey('attendanceNational');">Key</button>`)}
         ${subpanel('Behaviour — Numbers by Half Term', miniTable([...PERIODS,'YTD'], behRows, (r,c) => attVal('Behaviour Numbers', r, c), false, (r,c,v) => internalRemovalContextClass(r,v)), 1, undefined, ` <button type="button" class="ctx-key-btn" onclick="event.stopPropagation(); openCtxKey('internalRemoval');">Key</button>`)}
       </div>
@@ -1570,15 +1479,12 @@
     // Supabase again, so it opens anywhere, works offline, and keeps the zoom
     // and Key popups fully working since those only ever read from the DOM.
     function buildStaticSnapshotHtml() {
+      // Frozen copies (Export, Publish) are DISPLAY-ONLY: every script is removed except the small display script (id soap-display-script: panel and Key
+      // pop-ups). No query, rule, threshold, publishing code or key travels with a copy. The rendered cells, colours, text and print behaviour are unchanged.
       const clone = document.documentElement.cloneNode(true);
-      // Remove the auto-fetch call so the saved copy doesn't try Supabase again
-      clone.querySelectorAll('script:not([src])').forEach(s => {
-        if (s.textContent.includes('init();')) {
-          s.textContent = s.textContent.replace(/\n\s*init\(\);\s*\n/, '\n  // Snapshot: live fetch disabled — this copy already has its data baked in\n');
-        }
-      });
-      // Remove admin-only controls (Publish box, Export Static Copy link) so
-      // the saved/published copy doesn't carry dead buttons into it
+      clone.querySelectorAll('script').forEach(s => { if (s.id !== 'soap-display-script') s.remove(); });
+      const commentWalker = document.createNodeIterator(clone, NodeFilter.SHOW_COMMENT); const comments = []; let cn; while ((cn = commentWalker.nextNode())) comments.push(cn); comments.forEach(c => c.remove());
+      clone.querySelectorAll('style').forEach(st => { st.textContent = st.textContent.replace(/\/\*[\s\S]*?\*\//g, ''); });
       const publishBox = clone.querySelector('#publishBox');
       if (publishBox) publishBox.remove();
       clone.querySelectorAll('a').forEach(a => {

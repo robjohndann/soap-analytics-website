@@ -116,6 +116,14 @@
   .modal-box { background: #fff; border-radius: 0; width: 100%; max-width: none; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
   .modal-header { background: #1B2A4A; color: #fff; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; }
   .modal-close { background: none; border: none; color: #fff; font-size: 20px; cursor: pointer; }
+  /* V94: "Open SOAP Dashboard" actions in the published-SOAP modal header (Performance Suite only) */
+  .soap-dash-links { display: none; align-items: center; gap: 8px; margin-left: auto; margin-right: 16px; font-size: 13px; }
+  .soap-dash-links.show { display: flex; }
+  .soap-dash-links .sdl-label { opacity: .8; }
+  /* Revision 3: SOAP-brand buttons (teal with navy text, as the portal's other action buttons). Position unchanged. */
+  .soap-dash-links a { background: #3DCFB8; color: #0D2B4E; text-decoration: none; border: 1px solid #3DCFB8; border-radius: 6px; padding: 5px 12px; font-weight: 700; }
+  .soap-dash-links a:hover { background: #5FDAC8; border-color: #5FDAC8; }
+  .soap-dash-links a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   .modal-box iframe { flex: 1; border: none; width: 100%; }
 
   @media (max-width: 700px) {
@@ -149,6 +157,7 @@
   <div class="modal-box">
     <div class="modal-header">
       <span id="soapModalTitle">SOAP</span>
+      <span class="soap-dash-links" id="soapDashLinks" aria-label="Open the live SOAP Dashboard"></span>
       <button type="button" class="modal-close" onclick="closeSoapModal();">×</button>
     </div>
     <iframe id="soapModalFrame" sandbox="allow-scripts allow-modals"></iframe>
@@ -630,15 +639,60 @@
       + "function run(){try{clean();}catch(e){}}"
       + "run();document.addEventListener('DOMContentLoaded',run);window.addEventListener('load',run);"
       + "try{var mo=new MutationObserver(run);mo.observe(document.documentElement,{childList:true,subtree:true});setTimeout(function(){mo.disconnect();},3000);}catch(e){}"
+      // V94 navigation fix: the snapshot's logo links to index.html, which a srcdoc frame resolves against the portal and loads INSIDE the
+      // frame (homepage under the dashboard toolbar). Clicks on a link to the site homepage are cancelled here and the parent is sent a
+      // fixed message instead; the parent opens the homepage in a new tab. Only homepage links are touched (Print and in-page # links are not).
+      + "document.addEventListener('click',function(e){try{var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;"
+      + "var h=(a.getAttribute('href')||'').replace(/[?#].*$/,'').replace(/^\\.?\\//,'').replace(/^\\//,'');"
+      + "if(h!==''&&h!=='index.html')return;if((a.getAttribute('href')||'').charAt(0)==='#')return;"
+      + "e.preventDefault();e.stopPropagation();parent.postMessage('soap-open-homepage','*');}catch(x){}},true);"
       + "})();";
     const tag = '<script>' + code + '<' + '/script>';
     const idx = html.toLowerCase().lastIndexOf('</body>');
     return idx === -1 ? html + tag : html.slice(0, idx) + tag + html.slice(idx);
   }
 
+  // V94: direct access from a published SOAP to the LIVE SOAP Dashboard (the latest data, whatever the SOAP's period; nothing frozen).
+  // The link is built here from trusted portal state only: SOAP_DASHBOARD_SCHOOL_ID is set solely for a Headteacher-level user or Report
+  // Viewer whose package includes the SOAP Dashboard (the same condition as the "SOAP Dashboard" bar), the section comes from a fixed list,
+  // and nothing is read from the sandboxed snapshot. The dashboard page repeats the MFA, role / entitlement and package checks itself.
+  let SOAP_DASHBOARD_SCHOOL_ID = null;
+  const SOAP_DASHBOARD_SECTIONS = [['attendance', 'Attendance'], ['gcse', 'GCSE'], ['alevel', 'A Level']];
+  const SCHOOL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  function renderSoapDashboardLinks() {
+    const box = document.getElementById('soapDashLinks');
+    if (!box) return;
+    box.textContent = '';
+    box.classList.remove('show');
+    if (!SOAP_DASHBOARD_SCHOOL_ID || !SCHOOL_UUID.test(String(SOAP_DASHBOARD_SCHOOL_ID))) return;
+    const label = document.createElement('span');
+    label.className = 'sdl-label';
+    label.textContent = 'Open live SOAP Dashboard:';
+    box.appendChild(label);
+    SOAP_DASHBOARD_SECTIONS.forEach(([key, text]) => {
+      const a = document.createElement('a');
+      a.href = 'soap-dashboard.html?school_id=' + encodeURIComponent(SOAP_DASHBOARD_SCHOOL_ID) + '&section=' + key;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = text;
+      box.appendChild(a);
+    });
+    box.classList.add('show');
+  }
+
+  // V94 navigation fix (parent side): the only message accepted from the sandboxed snapshot is the exact string below, and only from that
+  // frame's own window. It carries no data and triggers one fixed action: the public homepage opens in a NEW tab (noopener); the portal,
+  // the open SOAP and the sandbox are untouched.
+  window.addEventListener('message', function (ev) {
+    const fr = document.getElementById('soapModalFrame');
+    if (!fr || ev.source !== fr.contentWindow || ev.data !== 'soap-open-homepage') return;
+    window.open('index.html', '_blank', 'noopener');
+  });
+
   function openSoapModal(title, htmlContent) {
     document.getElementById('soapModalTitle').textContent = title;
     document.getElementById('soapModalFrame').srcdoc = stripAdminBackLink(htmlContent);
+    renderSoapDashboardLinks();
     document.getElementById('soapModal').classList.add('open');
   }
 
@@ -695,6 +749,7 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSoapRequest(); });
 
   function closeSoapModal() {
+    document.getElementById('soapDashLinks').classList.remove('show');
     document.getElementById('soapModal').classList.remove('open');
     document.getElementById('soapModalFrame').srcdoc = '';
   }
@@ -1038,6 +1093,7 @@
     if (isHeadteacher || isReportViewer) {
       // View My SOAP
       if (features.soap) {
+        SOAP_DASHBOARD_SCHOOL_ID = features.soapDashboard ? linkRow.school_id : null;   // V94: only where the SOAP Dashboard bar is also shown
         publishedSoaps.forEach(p => { PUBLISHED_SOAP_HTML[p.id] = p.html_content; });
         accordionHtml += `
         <div>
