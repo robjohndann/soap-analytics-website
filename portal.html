@@ -639,6 +639,13 @@
       + "function run(){try{clean();}catch(e){}}"
       + "run();document.addEventListener('DOMContentLoaded',run);window.addEventListener('load',run);"
       + "try{var mo=new MutationObserver(run);mo.observe(document.documentElement,{childList:true,subtree:true});setTimeout(function(){mo.disconnect();},3000);}catch(e){}"
+      // V94 navigation fix: the snapshot's logo links to index.html, which a srcdoc frame resolves against the portal and loads INSIDE the
+      // frame (homepage under the dashboard toolbar). Clicks on a link to the site homepage are cancelled here and the parent is sent a
+      // fixed message instead; the parent opens the homepage in a new tab. Only homepage links are touched (Print and in-page # links are not).
+      + "document.addEventListener('click',function(e){try{var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;"
+      + "var h=(a.getAttribute('href')||'').replace(/[?#].*$/,'').replace(/^\\.?\\//,'').replace(/^\\//,'');"
+      + "if(h!==''&&h!=='index.html')return;if((a.getAttribute('href')||'').charAt(0)==='#')return;"
+      + "e.preventDefault();e.stopPropagation();parent.postMessage('soap-open-homepage','*');}catch(x){}},true);"
       + "})();";
     const tag = '<script>' + code + '<' + '/script>';
     const idx = html.toLowerCase().lastIndexOf('</body>');
@@ -672,6 +679,15 @@
     });
     box.classList.add('show');
   }
+
+  // V94 navigation fix (parent side): the only message accepted from the sandboxed snapshot is the exact string below, and only from that
+  // frame's own window. It carries no data and triggers one fixed action: the public homepage opens in a NEW tab (noopener); the portal,
+  // the open SOAP and the sandbox are untouched.
+  window.addEventListener('message', function (ev) {
+    const fr = document.getElementById('soapModalFrame');
+    if (!fr || ev.source !== fr.contentWindow || ev.data !== 'soap-open-homepage') return;
+    window.open('index.html', '_blank', 'noopener');
+  });
 
   function openSoapModal(title, htmlContent) {
     document.getElementById('soapModalTitle').textContent = title;
