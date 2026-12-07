@@ -359,12 +359,7 @@
   </div>
   </div></div>
 
-  <div class="page-title" id="v93SecPubs">Publications</div>
-  <div class="page-sub">Performance SOAP and IDSR publications for every school, with status and quick actions. Publishing always asks you to confirm the school and period first.</div>
   <div class="card" id="v93PubsCard"><div class="card-head">Publications overview</div><div class="card-body" id="v93PubsBody"><div class="status-msg">Loading&hellip;</div></div></div>
-
-  <div class="page-title" id="v93SecComp">Completion</div>
-  <div class="page-sub">Half-term completion for every school, using the same calculation as the school portal.</div>
   <div class="card" id="v93CompCard"><div class="card-head">Half-term completion overview</div><div class="card-body" id="v93CompBody"><div class="status-msg">Loading&hellip;</div></div></div>
   <div class="card" id="remSection"><div class="card-head" data-v93-key="Completion Reminders">Completion Reminders</div><div class="card-body">
   <div class="page-sub">Email contributors who are assigned to SOAP sections below 100%. You always see exactly who will be emailed, and confirm, before anything is sent. Sent by the admin-send-completion-reminders Edge Function — not by this page directly.</div>
@@ -1577,7 +1572,7 @@
       });
       html += '</tbody></table>';
       html += '<p class="amend-note" style="margin-top:8px;">A blank cell means "not recorded" and is never saved as zero. Only cells you change are written. Clearing a filled cell removes just that stored value, after confirmation.</p>';
-      html += '<p class="amend-note" style="margin-top:4px;">Each half-term column is compared with the school\'s figure for that same half-term. The YTD column is entered by hand (it is not calculated) and is compared with the school\'s YTD figure in the Performance SOAP. Where a national figure is missing, the SOAP and Attendance dashboard show a lavender "no national comparison" mark. Earlier stored values (such as 2022–2025) are kept under "Other stored values" and are no longer used for comparisons.</p>';
+      html += '<p class="amend-note" style="margin-top:4px;">Each half-term column is compared with the school\'s figure for that same half-term. The YTD column is entered by hand (it is not calculated) and is compared with the school\'s YTD figure in the Performance SOAP. Where a national figure is missing for a period, the SOAP and Attendance dashboard do not compare that cell with national: they shade it on the purple scale used for Behaviour, against the school\'s own results in that row (darker is the stronger result). Earlier stored values (such as 2022–2025) are kept under "Other stored values" and are no longer used for comparisons.</p>';
 
       html += '<h4 style="margin:22px 0 6px;color:#1B2A4A;">Other stored values</h4>';
       html += '<p class="amend-note" style="margin:0 0 8px;">Stored values whose metric or period does not fit a column above (for example a different period label, or a blank period) are kept here, unchanged, and remain editable. New metrics or other periods can also be added here.</p>';

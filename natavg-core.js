@@ -5,7 +5,10 @@
    - A YTD figure compares ONLY with the manually entered national figure whose period is 'YTD'. YTD is never calculated.
    - Stored rows for period '2022-2025' (or any label that is not a half-term or YTD) are never read, and are never a fallback.
    - Year-group attendance compares with 'Overall National Attendance' for the same period.
-   - Where a school value exists but no usable national figure exists: state 'no-benchmark' (lavender, class rs-no-national).
+   - Where a school value exists but no usable national figure exists: state 'no-benchmark'. Revision 3: such a cell is shaded with the
+     existing SOAP contextual purple scale used for Behaviour (rs-ctx-1 lightest .. rs-ctx-5 darkest; stronger result = darker),
+     scaled against the school's OWN values for that row across the half-terms shown. The class rs-no-national is kept only as a
+     neutral marker (no styling of its own): there is no lavender, no dashed outline and no dagger any more.
    - RAG thresholds and direction are the V93 thresholds, unchanged. */
 (function (root) {
   'use strict';
@@ -49,8 +52,29 @@
     return 'rs-urgent';
   }
 
-  var NO_BENCHMARK_CLASS = 'rs-no-national';
-  var NO_BENCHMARK_TITLE = 'No national comparison available for this period';
+  var NO_BENCHMARK_CLASS = 'rs-no-national';   // neutral marker only (no CSS); the visible shading is the purple scale below
+  var NO_BENCHMARK_TITLE = 'No national comparison available for this period. Shaded purple against the school\'s own results in this row: darker is stronger.';
+
+  // The Behaviour purple scale (same cut-offs as rowRelativePurpleClass in soap-page.html). range = {min,max} of the row's own values.
+  // biggerIsDarker: true where a higher figure is the stronger result (attendance), false where lower is stronger (persistent absence).
+  // '' (unshaded) where the row has no spread (min === max), no range, or the value lies outside the range (e.g. an unusual YTD).
+  function purpleClass(range, value, biggerIsDarker) {
+    if (!range) return '';
+    var raw = parseFloat(value);
+    if (isNaN(raw) || range.min === range.max) return '';
+    if (raw < range.min || raw > range.max) return '';
+    var normalized = (raw - range.min) / (range.max - range.min);
+    var darkness = biggerIsDarker ? normalized : (1 - normalized);
+    if (darkness < 0.2) return 'rs-ctx-1';
+    if (darkness < 0.4) return 'rs-ctx-2';
+    if (darkness < 0.6) return 'rs-ctx-3';
+    if (darkness < 0.8) return 'rs-ctx-4';
+    return 'rs-ctx-5';
+  }
+  function rangeOf(values) {
+    var nums = (values || []).map(function (v) { return parseFloat(v); }).filter(function (n) { return isFinite(n); });
+    return nums.length ? { min: Math.min.apply(null, nums), max: Math.max.apply(null, nums) } : null;
+  }
 
   function toNumber(v) {
     if (v === null || v === undefined) return NaN;
@@ -93,13 +117,17 @@
       return r.state === 'ok' ? r.raw : null;
     }
     // Full comparison: { state: 'rag'|'no-benchmark'|'none', cls, diff, national }.
-    function compare(row, schoolValue, period) {
+    // rowValues (optional): the school's own values for this row across the half-terms shown; used only to shade a 'no-benchmark' cell.
+    function compare(row, schoolValue, period, rowValues) {
       var map = mappingFor(row);
       if (!map) return { state: 'none', cls: '', diff: null, national: null };
       var raw = toNumber(schoolValue);
       if (isNaN(raw)) return { state: 'none', cls: '', diff: null, national: null };
       var national = benchmark(row, period);
-      if (national === null) return { state: 'no-benchmark', cls: NO_BENCHMARK_CLASS, diff: null, national: null };
+      if (national === null) {
+        var shade = rowValues ? purpleClass(rangeOf(rowValues), raw, !map.reverse) : '';
+        return { state: 'no-benchmark', cls: (shade ? shade + ' ' : '') + NO_BENCHMARK_CLASS, shade: shade, diff: null, national: null };
+      }
       var diff = map.reverse ? (national - raw) : (raw - national);
       return { state: 'rag', cls: diffToRatingClass(diff), diff: diff, national: national, signed: raw - national };
     }
@@ -108,6 +136,7 @@
 
   var api = {
     normalisePeriod: normalisePeriod, mappingFor: mappingFor, diffToRatingClass: diffToRatingClass, create: create,
+    purpleClass: purpleClass, rangeOf: rangeOf,
     OVERALL_METRIC: OVERALL_METRIC, PP_METRIC: PP_METRIC, NO_BENCHMARK_CLASS: NO_BENCHMARK_CLASS, NO_BENCHMARK_TITLE: NO_BENCHMARK_TITLE
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

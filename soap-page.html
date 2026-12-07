@@ -109,10 +109,8 @@
   .rs-expected { background: #E6EEDD; color: #1B2A4A; }
   .rs-attention { background: #FBE1C6; color: #1B2A4A; }
   .rs-urgent { background: #F3B8B8; color: #1B2A4A; }
-  /* V94: unavailable national benchmark. Pale lavender, dashed outline and a dagger marker, so it is never mistaken for the
-     contextual purple scale (rs-ctx-*, "Purple = Positive") and is not conveyed by colour alone (also in print / greyscale). */
-  .rs-no-national { background: #DCD2F4; color: #1B2A4A; outline: 1px dashed #7A5FB0; outline-offset: -2px; }
-  td.rs-no-national::after, div.rs-no-national::after { content: "\00a0\2020"; color: #5B3F93; font-size: 0.85em; }
+  /* Revision 3: a cell with no national benchmark is shaded with the contextual purple scale (rs-ctx-*, as Behaviour) against the school's own
+     row; rs-no-national is now only a neutral marker class and has no styling. No lavender, no dashed outline, no dagger. */
   .rs-ctx-1 { background: #FAF8FC; color: #1B2A4A; }
   .rs-ctx-2 { background: #F1EAF7; color: #1B2A4A; }
   .rs-ctx-3 { background: #E6D9F0; color: #1B2A4A; }
@@ -591,14 +589,22 @@
       ]
     },
     attendanceNational: {
-      text: 'Overall Attendance %, Persistent Absence %, PP Attendance %, PP Persistent Absence %, SEND Attendance %, SEND Persistent Absence % and every year group are shaded against the national figure for the same half-term (and the manually entered national YTD figure in the YTD column), in percentage points — for attendance, higher than national is better; for persistent absence, lower is better. Year groups are compared with whole-school national attendance. Lavender (†) means the school has a figure but no national comparison is available for that period.',
-      swatches: [
-        { cls: 'rs-exceptional', label: 'More than 2% better than national' },
-        { cls: 'rs-strong', label: '0.75–2% better than national' },
-        { cls: 'rs-expected', label: 'Within 0.75% of national' },
-        { cls: 'rs-attention', label: '0.75–2% worse than national' },
-        { cls: 'rs-urgent', label: 'More than 2% worse than national' },
-        { cls: 'rs-no-national', label: 'No national comparison available' }
+      text: 'Overall Attendance %, Persistent Absence %, PP Attendance %, PP Persistent Absence %, SEND Attendance %, SEND Persistent Absence % and every year group are shaded against the national figure for the same half-term (and the manually entered national YTD figure in the YTD column), in percentage points — for attendance, higher than national is better; for persistent absence, lower is better. Year groups are compared with whole-school national attendance. Where no national figure is available for a period, the cell is shaded on the purple scale instead (the same scale as Behaviour), against the school\'s own results in that row across the half-terms shown: the darker the purple, the stronger the result (highest attendance, lowest persistent absence). A purple cell is therefore not compared with national. A cell with no shading has no national figure and the row shows no variation to shade.',
+      groups: [
+        { heading: 'Compared with the national figure for the same half-term', swatches: [
+          { cls: 'rs-exceptional', label: 'More than 2% better than national' },
+          { cls: 'rs-strong', label: '0.75–2% better than national' },
+          { cls: 'rs-expected', label: 'Within 0.75% of national' },
+          { cls: 'rs-attention', label: '0.75–2% worse than national' },
+          { cls: 'rs-urgent', label: 'More than 2% worse than national' }
+        ]},
+        { heading: 'No national figure for that period — purple scale, darker = stronger result', swatches: [
+          { cls: 'rs-ctx-5', label: 'Darkest — strongest result in the row' },
+          { cls: 'rs-ctx-4', label: 'Dark' },
+          { cls: 'rs-ctx-3', label: 'Mid' },
+          { cls: 'rs-ctx-2', label: 'Light' },
+          { cls: 'rs-ctx-1', label: 'Lightest — weakest result in the row' }
+        ]}
       ]
     }
   };
@@ -722,13 +728,15 @@
     // V94: attendance benchmarking now lives in natavg-core.js (shared with the Attendance dashboard and the public exemplar).
     // A half-term figure compares with the national figure for the SAME half-term; a YTD figure compares with the manually
     // entered national YTD figure (never calculated); the stored 2022-2025 figures are never used, and are not a fallback.
-    // Where the school has a figure but no usable national figure exists, the cell is lavender (rs-no-national).
+    // Where the school has a figure but no usable national figure exists, the cell takes the Behaviour purple scale against the school's own row (rs-ctx-*, Revision 3).
     // RAG thresholds and direction are the V93 values, unchanged.
     const NatAvg = SoapNatAvg.create(resourceStats);
     function overallNationalFor(period) { return NatAvg.display(SoapNatAvg.OVERALL_METRIC, period); }
     function ppNationalFor(period) { return NatAvg.display(SoapNatAvg.PP_METRIC, period); }
     function diffToRatingClass(diff) { return SoapNatAvg.diffToRatingClass(diff); }
-    function attendanceNationalDiffClass(row, value, period) { return NatAvg.compare(row, value, period).cls; }
+    // Revision 3: rowValues = this row's own values across the six half-terms; used only to shade a cell with no national figure (purple scale).
+    function attendanceRowValues(row) { return PERIODS.map(p => attVal('Attendance Percentages', row, p)); }
+    function attendanceNationalDiffClass(row, value, period) { return NatAvg.compare(row, value, period, attendanceRowValues(row)).cls; }
 
     // Safeguarding value lookup helper
     function sgVal(category, metric, period) {

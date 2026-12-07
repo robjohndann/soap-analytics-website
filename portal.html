@@ -120,8 +120,10 @@
   .soap-dash-links { display: none; align-items: center; gap: 8px; margin-left: auto; margin-right: 16px; font-size: 13px; }
   .soap-dash-links.show { display: flex; }
   .soap-dash-links .sdl-label { opacity: .8; }
-  .soap-dash-links a { color: #fff; text-decoration: none; border: 1px solid rgba(255,255,255,.6); border-radius: 6px; padding: 5px 10px; font-weight: 700; }
-  .soap-dash-links a:hover { background: rgba(255,255,255,.15); }
+  /* Revision 3: SOAP-brand buttons (teal with navy text, as the portal's other action buttons). Position unchanged. */
+  .soap-dash-links a { background: #3DCFB8; color: #0D2B4E; text-decoration: none; border: 1px solid #3DCFB8; border-radius: 6px; padding: 5px 12px; font-weight: 700; }
+  .soap-dash-links a:hover { background: #5FDAC8; border-color: #5FDAC8; }
+  .soap-dash-links a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   .modal-box iframe { flex: 1; border: none; width: 100%; }
 
   @media (max-width: 700px) {
