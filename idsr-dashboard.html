@@ -61,7 +61,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 // set so the parent fails fast, and publishIdsr is never defined. The IDSR engine (parsing, calculations, rendering) is unchanged and is now private.
 (async function () {
   var READY = 'idsrDashboardReady';
-  /*ENGINE-PIN*/const ENGINE_PIN = {"bucket":"idsr-engine","object":"idsr-engine-95.0.0-d9bfe976.js","sha256":"d9bfe9761275cfca6d6ce66aab22980d1505898bf281a68e05472c85123b8773","version":"95.0.0","api":1};/*END-ENGINE-PIN*/
+  /*ENGINE-PIN*/const ENGINE_PIN = {"bucket":"idsr-engine","object":"idsr-engine-95.0.2-e9f34079.js","sha256":"e9f340796a26490c96610717d79e3a52d752e7e4e2fbadf774f22fd7833c5a75","version":"95.0.2","api":1};/*END-ENGINE-PIN*/
   // V90 engine loader. Administrators run the private engine (read from the private idsr-engine bucket; the database refuses everyone except
   // administrators on an authenticator-verified (aal2) session). Everyone else runs the public viewer, which can only show frozen publications and
   // never requests the engine. Any failure for an administrator stops here: there is no fallback and nothing is opened or published.
