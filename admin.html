@@ -423,6 +423,7 @@
     </div>
     <div class="school-detail" id="resourcesContent"></div>
   </div>
+  <div id="nbLibraryRoot"></div>
   </div></div>
   <div class="card"><div class="card-head" data-v93-key="Invite Subscriber">Invite Subscriber</div><div class="card-body">
   <div class="page-sub">Creates the subscriber's account and links them to a school — handled entirely by the admin-invite-subscriber Edge Function, not by this page directly.</div>
@@ -462,6 +463,7 @@
 
 <script src="completion-core.js"></script>
 <script src="absence-cover.js"></script>
+<script src="nb-library.js"></script>
 <script>
   const SUPABASE_URL = 'https://caopycszjzrmwhxxvtpx.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_2CTGR0PKyRPpSk59lcr3sA_hvvUDX97';
@@ -2113,6 +2115,7 @@
     renderLeaders();   // V71-01
 
     await loadResources();
+    if (window.NbLibrary) NbLibrary.init(sb);   // V98: National Library panel (collapsed; requests nothing until opened)
 
     if (!schools.length) {
       content.innerHTML = '<div class="status-msg">No schools have submitted a School Setup yet.</div>';
