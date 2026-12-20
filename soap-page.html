@@ -328,7 +328,7 @@
 </div>
 
 <script src="absence-cover.js"></script>
-<script src="natavg-core.js"></script>
+
 <script id="soap-display-script">
   /* SOAP display script: panel pop-ups and Key pop-ups only. This is the one script a frozen (published or exemplar) copy keeps; it holds no query, no
      rule, no threshold and no publishing code. */
@@ -535,6 +535,25 @@
   const SUPABASE_URL = 'https://caopycszjzrmwhxxvtpx.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_2CTGR0PKyRPpSk59lcr3sA_hvvUDX97';
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  /*PERF-PIN*/const PERF_PIN = {"bucket":"idsr-engine","object":"perf-admin-99.0.0-8f6bb6d6.js","sha256":"8f6bb6d685ef2a09dfc1e28c2ab7bc680a9aa24aa525e2c7d365a6946d9ffd3a","version":"99.0.0","api":1,"kind":"admin"};/*END-PERF-PIN*/
+  // V99 private rule loader. The Performance rule modules are no longer public files: they are private, hash-pinned objects. The database refuses
+  // everyone who is not entitled (administrators on an authenticator-verified session). Any failure stops here: there is no fallback and nothing is shown or published.
+  function PerfError(code) { this.code = code; }
+  async function loadPerfRules() {
+    if (!(window.crypto && window.crypto.subtle)) throw new PerfError('no_crypto');
+    var dl = await sb.storage.from(PERF_PIN.bucket).download(PERF_PIN.object);
+    if (!dl || dl.error || !dl.data) throw new PerfError('denied');
+    var buf = await dl.data.arrayBuffer();
+    var hex = Array.prototype.map.call(new Uint8Array(await window.crypto.subtle.digest('SHA-256', buf)), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+    if (hex !== PERF_PIN.sha256) throw new PerfError('integrity');
+    var url = URL.createObjectURL(new Blob([buf], { type: 'text/javascript' }));
+    try {
+      await new Promise(function (res, rej) { var s = document.createElement('script'); s.onload = res; s.onerror = function () { rej(new PerfError('load')); }; s.src = url; document.head.appendChild(s); });
+    } finally { URL.revokeObjectURL(url); }
+    var m = window.PerfEngineMeta;
+    if (!m || m.api !== PERF_PIN.api || m.version !== PERF_PIN.version || m.kind !== PERF_PIN.kind) throw new PerfError('version');
+    if (!window.SoapNatAvg || typeof window.SoapNatAvg.create !== 'function' || !window.SoapPerfRules || typeof window.SoapPerfRules.makeGcseColourClass !== 'function') throw new PerfError('shape');
+  }
   const PERIODS = ['AUT1 26', 'AUT2 26', 'SPR1 27', 'SPR2 27', 'SUM1 27', 'SUM2 27'];
 
   // Builds a mini table. rows: [label, ...]. cols: [label, ...].
@@ -664,6 +683,17 @@
       return;
     }
 
+    // V99: the Performance SOAP generator rules are private (administrator-only, authenticator-verified). Nothing is read, shown or published if they cannot be verified.
+    try { await loadPerfRules(); }
+    catch (e) {
+      window.soapPageReady = true;
+      content.innerHTML = '<div class="status-msg">' + (e && e.code === 'denied'
+        ? 'The SOAP generator rules could not be opened. Administrators need a sign-in verified with an authenticator code (two-step verification); please sign out, sign in again with your code and retry. Nothing was opened or published.'
+        : 'The SOAP generator rules could not be verified or loaded (' + (e && e.code ? e.code : 'error') + '), so nothing was opened or published. Please contact SOAP Analytics support.') + '</div>';
+      return;
+    }
+    const PR = window.SoapPerfRules;
+
     const urlParams = new URLSearchParams(window.location.search);
     const schoolId = urlParams.get('school_id');
 
@@ -725,7 +755,7 @@
       const row = attendanceData.find(r => r.category === category && r.metric === metric && r.period === period);
       return row ? row.value : null;
     }
-    // V94: attendance benchmarking now lives in natavg-core.js (shared with the Attendance dashboard and the public exemplar).
+    // V94: attendance benchmarking now lives in the private rule module (formerly natavg-core.js, shared with the Attendance dashboard and the public exemplar).
     // A half-term figure compares with the national figure for the SAME half-term; a YTD figure compares with the manually
     // entered national YTD figure (never calculated); the stored 2022-2025 figures are never used, and are not a fallback.
     // Where the school has a figure but no usable national figure exists, the cell takes the Behaviour purple scale against the school's own row (rs-ctx-*, Revision 3).
@@ -812,60 +842,13 @@
     // also shaded, compared against the 2025/26 National Average specifically,
     // since they represent the current assessment cycle. National Average itself
     // is never shaded.
-    const GCSE_COLOUR_BANDS = {
-      'Progress 8': { high: 0.75, mid: 0.25 },
-      'Progress 8 - Disadvantaged': { high: 0.75, mid: 0.25 },
-      'Attainment 8 Average Grade': { high: 0.6, mid: 0.3 },
-      'Attainment 8 Average Grade - Disadvantaged': { high: 0.6, mid: 0.3 },
-      'English & Maths Grade 4+ %': { high: 15, mid: 5 },
-      'English & Maths Grade 4+ % - Disadvantaged': { high: 15, mid: 5 },
-      'English & Maths Grade 5+ %': { high: 15, mid: 5 },
-      'English & Maths Grade 5+ % - Disadvantaged': { high: 15, mid: 5 },
-      'EBacc Entry %': { high: 15, mid: 5 },
-      'A*–A %': { high: 15, mid: 5 },
-      'A*–B %': { high: 15, mid: 5 },
-      'A*–C %': { high: 15, mid: 5 },
-      'A*–E %': { high: 15, mid: 5 },
-      'EBacc APS': { high: 0.6, mid: 0.3 },
-      'A Level APS (Per Entry)': { high: 15, mid: 5 },
-      'Applied General APS (Per Entry)': { high: 15, mid: 5 }
-    };
+
     // Average A Level Grade and Average Applied General Grade aren't numeric, so
     // they're coloured to match their linked APS row's colour for the same column
     // instead of computing their own diff.
-    const GCSE_LINKED_GRADE_ROWS = {
-      'Average A Level Grade': 'A Level APS (Per Entry)',
-      'Average Applied General Grade': 'Applied General APS (Per Entry)'
-    };
-    function gcseBandedDiffClass(diff, bands) {
-      if (diff >= bands.high) return 'rs-exceptional';
-      if (diff >= bands.mid) return 'rs-strong';
-      if (diff >= -bands.mid) return 'rs-expected';
-      if (diff >= -bands.high) return 'rs-attention';
-      return 'rs-urgent';
-    }
-    function gcseColourClass(row, col, value, natLookupFn, category) {
-      if (col === 'Nat') return '';
-      const comparisonYear = (col === 'PPE1' || col === 'PPE2' || col === 'Predicted') ? '2025/26' : col;
-      const lookupNational = (metric) => parseFloat((natLookupFn || gcseNatAvgVal)(metric, comparisonYear));
 
-      if (GCSE_LINKED_GRADE_ROWS[row]) {
-        const linkedRow = GCSE_LINKED_GRADE_ROWS[row];
-        const bands = GCSE_COLOUR_BANDS[linkedRow];
-        if (!bands) return '';
-        const linkedRaw = parseFloat(achVal(category, linkedRow, col));
-        const national = lookupNational(linkedRow);
-        if (isNaN(linkedRaw) || isNaN(national)) return '';
-        return gcseBandedDiffClass(linkedRaw - national, bands);
-      }
 
-      const bands = GCSE_COLOUR_BANDS[row];
-      if (!bands) return '';
-      const national = lookupNational(row);
-      const raw = parseFloat(value);
-      if (isNaN(raw) || isNaN(national)) return '';
-      return gcseBandedDiffClass(raw - national, bands);
-    }
+    function gcseColourClass(row, col, value, natLookupFn, category) { return PR.makeGcseColourClass({ achVal: achVal, gcseNatAvgVal: gcseNatAvgVal })(row, col, value, natLookupFn, category); }
 
     // Context value lookup helper: category + metric + period -> value
     function ctxVal(category, metric, period) {
@@ -878,18 +861,7 @@
       return row ? row.grading : null;
     }
     // Maps any rating-scale word (Exceptional, Strong Standard, etc.) to its legend colour
-    function ratingClass(grading) {
-      const map = {
-        'Exceptional': 'rs-exceptional',
-        'Strong Standard': 'rs-strong',
-        'Expected Standard': 'rs-expected',
-        'Needs Attention': 'rs-attention',
-        'Urgent Improvement': 'rs-urgent',
-        'Met': 'rs-exceptional',
-        'Not Met': 'rs-urgent'
-      };
-      return grading ? (map[grading] || '') : '';
-    }
+    function ratingClass(grading) { return PR.ratingClass(grading); }
     // Formats a stored YYYY-MM-DD date as UK-style DD/MM/YYYY
     function ukDate(isoDate) {
       if (!isoDate) return null;
@@ -948,31 +920,12 @@
       const pan = parseFloat(ctxVal('Year Group Profile', yearGroup, 'PAN'));
       if (isNaN(roll) || isNaN(pan) || pan === 0) return '';
       const pct = (roll / pan) * 100;
-      if (pct >= 100) return 'rs-strong';
-      if (pct >= 95) return 'rs-expected';
-      if (pct >= 85) return 'rs-attention';
-      return 'rs-urgent';
+      return PR.fillRatePctClass(pct);
     }
     // PAL % (Prior Attainment Low): lower is more favourable, matching standard banding
-    function palClass(value) {
-      const v = parseFloat(value);
-      if (isNaN(v)) return '';
-      if (v < 10) return 'rs-exceptional';
-      if (v < 15) return 'rs-strong';
-      if (v < 25) return 'rs-expected';
-      if (v < 35) return 'rs-attention';
-      return 'rs-urgent';
-    }
+    function palClass(value) { return PR.palClass(value); }
     // PAH % (Prior Attainment High): higher is more favourable — bands run in reverse
-    function pahClass(value) {
-      const v = parseFloat(value);
-      if (isNaN(v)) return '';
-      if (v > 35) return 'rs-exceptional';
-      if (v > 28) return 'rs-strong';
-      if (v > 18) return 'rs-expected';
-      if (v > 10) return 'rs-attention';
-      return 'rs-urgent';
-    }
+    function pahClass(value) { return PR.pahClass(value); }
     // Pupil Premium %, SEND %, EHCP %, EAL % — calculated live from Inclusion Numbers
     // ÷ Whole School Number on Roll, for every period, rather than relying on a
     // value that was only saved for whichever periods had Inclusion data at the time.
@@ -998,18 +951,7 @@
     // in the row is the lightest shade and the lowest is the darkest; Girls % runs
     // the opposite way. Workforce reuses the same scale with a simpler rule: bigger
     // number is always darker, no exceptions.
-    function rowRelativePurpleClass(range, value, biggerIsDarker) {
-      if (!range) return '';
-      const raw = parseFloat(value);
-      if (isNaN(raw) || range.min === range.max) return '';
-      const normalized = (raw - range.min) / (range.max - range.min); // 0 = lowest in row, 1 = highest in row
-      const darkness = biggerIsDarker ? normalized : (1 - normalized);
-      if (darkness < 0.2) return 'rs-ctx-1';
-      if (darkness < 0.4) return 'rs-ctx-2';
-      if (darkness < 0.6) return 'rs-ctx-3';
-      if (darkness < 0.8) return 'rs-ctx-4';
-      return 'rs-ctx-5';
-    }
+    function rowRelativePurpleClass(range, value, biggerIsDarker) { return PR.rowRelativePurpleClass(range, value, biggerIsDarker); }
     const PUPIL_PROFILE_ROWS = ['Boys %','Girls %','FSM %','Pupil Premium %','SEND %','EHCP %','EAL %','Mobility %'];
     const PUPIL_PROFILE_INCLUSION_MAPPING = { 'Pupil Premium %': 'Pupil Premium', 'SEND %': 'SEND', 'EHCP %': 'EHCP', 'EAL %': 'EAL' };
     function pupilProfileValue(r, c) {
@@ -1022,7 +964,7 @@
       pupilProfileRowRange[r] = vals.length ? { min: Math.min(...vals), max: Math.max(...vals) } : null;
     });
     function contextualBlueClass(row, value) {
-      return rowRelativePurpleClass(pupilProfileRowRange[row], value, row === 'Girls %');
+      return PR.pupilProfileClass(pupilProfileRowRange[row], row, value);
     }
     const WORKFORCE_ROWS = ['Number of Teachers','Number of Support Staff','Number of SLT','Number of ECTs','Number of UPS Teachers','SLT %','ECT %','UPS Teachers %'];
     function workforceValue(r, c) {
@@ -1037,7 +979,7 @@
       workforceRowRange[r] = vals.length ? { min: Math.min(...vals), max: Math.max(...vals) } : null;
     });
     function workforceContextClass(row, value) {
-      return rowRelativePurpleClass(workforceRowRange[row], value, true);
+      return PR.workforceClass(workforceRowRange[row], value);
     }
     const VULNERABILITY_ROWS = ['Child Protection (CP)','Child in Need (CIN)','Early Help','CLA','Young Carers'];
     const vulnerabilityRowRange = {};
@@ -1046,7 +988,7 @@
       vulnerabilityRowRange[r] = vals.length ? { min: Math.min(...vals), max: Math.max(...vals) } : null;
     });
     function vulnerabilityContextClass(row, value) {
-      return rowRelativePurpleClass(vulnerabilityRowRange[row], value, false);
+      return PR.vulnerabilityClass(vulnerabilityRowRange[row], value);
     }
     const INCLUSION_NUMBERS_ROWS = ['SEND','EHCP','Pupil Premium','EAL','AP Placements'];
     const inclusionNumbersRowRange = {};
@@ -1055,7 +997,7 @@
       inclusionNumbersRowRange[r] = vals.length ? { min: Math.min(...vals), max: Math.max(...vals) } : null;
     });
     function inclusionNumbersContextClass(row, value) {
-      return rowRelativePurpleClass(inclusionNumbersRowRange[row], value, false);
+      return PR.inclusionNumbersClass(inclusionNumbersRowRange[row], value);
     }
     const INTERNAL_REMOVAL_ROWS = ['Internal Removal Events — Total','Internal Removal Events — PP','Internal Removal Events — SEND','Suspensions — Total','Suspensions — PP','Suspensions — SEND','Permanent Exclusions — Total','Permanent Exclusions — PP','Permanent Exclusions — SEND','Late Arrivals / Punctuality Events'];
     const internalRemovalRowRange = {};
@@ -1064,8 +1006,7 @@
       internalRemovalRowRange[r] = vals.length ? { min: Math.min(...vals), max: Math.max(...vals) } : null;
     });
     function internalRemovalContextClass(row, value) {
-      if (!INTERNAL_REMOVAL_ROWS.includes(row)) return '';
-      return rowRelativePurpleClass(internalRemovalRowRange[row], value, false);
+      return PR.internalRemovalClass(internalRemovalRowRange[row], row, INTERNAL_REMOVAL_ROWS, value);
     }
     const ENRICH_ROWS = ['No. of Clubs Offered','Club Participation %','No. of Educational Visits','No. of Residentials','Duke of Edinburgh Candidates','Duke of Edinburgh Completion %'];
     const ENRICH_TERMS = ['AUT','SPR','SUM'];
@@ -1075,23 +1016,12 @@
       enrichRowRange[r] = vals.length ? { min: Math.min(...vals), max: Math.max(...vals) } : null;
     });
     function enrichContextClass(row, value) {
-      return rowRelativePurpleClass(enrichRowRange[row], value, true);
+      return PR.enrichClass(enrichRowRange[row], value);
     }
     // Key Dates staleness: how long ago the date was, against today — reuses the
     // existing rating colours (blue/green/orange/red) rather than the purple scale,
     // since this is a currency/freshness signal, not a contextual-prevalence one.
-    function keyDateClass(rawDate) {
-      if (!rawDate) return '';
-      const d = new Date(rawDate);
-      if (isNaN(d.getTime())) return '';
-      const today = new Date();
-      let months = (today.getFullYear() - d.getFullYear()) * 12 + (today.getMonth() - d.getMonth());
-      if (today.getDate() < d.getDate()) months -= 1;
-      if (months <= 6) return 'rs-exceptional'; // blue
-      if (months <= 12) return 'rs-strong'; // green
-      if (months <= 24) return 'rs-attention'; // orange
-      return 'rs-urgent'; // red
-    }
+    function keyDateClass(rawDate) { return PR.keyDateClass(rawDate); }
     const ALL_YEAR_GROUPS = ['EYFS','Y1','Y2','Y3','Y4','Y5','Y6','Y7','Y8','Y9','Y10','Y11','Y12','Y13'];
     const PHASE_YEAR_GROUPS = {
       'Primary': ['EYFS','Y1','Y2','Y3','Y4','Y5','Y6'],
@@ -1169,17 +1099,7 @@
       : (!histOfstedRows.length
           ? '<div class="hist-warn">No previous grades entered in School Setup</div>'
           : '');
-    const histGradeClass = (v) => {
-      const classes = {
-        'Outstanding': 'hist-grade-outstanding',
-        'Good': 'hist-grade-good',
-        'Requires Improvement': 'hist-grade-requires-improvement',
-        'Inadequate': 'hist-grade-inadequate',
-        'Effective': 'hist-grade-effective',
-        'Not effective': 'hist-grade-not-effective'
-      };
-      return v ? 'hist-grade ' + (classes[v] || '') : '';
-    };
+    const histGradeClass = (v) => PR.histGradeClass(v);
     const histZoomId = 'panel-src-' + (panelCounter++);
     const historicalDateBadge = histOfstedDate ? `<span class="ofsted-header-date">Inspected ${ukDate(histOfstedDate)}</span>` : '';
     const ofstedPanelHist = panel('Ofsted &amp; Self-Evaluation', `
@@ -1222,7 +1142,7 @@
       <div class="subpanel-row">
         ${subpanel('Vulnerability Numbers', miniTable(PERIODS, VULNERABILITY_ROWS, (r,c) => sgVal('Vulnerability Numbers', r, c), false, (r,c,v) => vulnerabilityContextClass(r,v), 'narrow-periods'), 1.8, undefined, ` <button type="button" class="ctx-key-btn" onclick="event.stopPropagation(); openCtxKey('vulnerability');">Key</button>`)}
         ${subpanel('Compliance', miniTable(['Status','Date'], ['SCR Status','Safeguarding Audit','Governor Training'], (r,c) => c==='Date' ? ukDate(sgVal('Compliance', r, c)) : sgVal('Compliance', r, c), false, (r,c,v) => {
-          if (c === 'Status') return v==='Fully Compliant' ? 'rs-exceptional' : v==='Partially Compliant' ? 'rs-attention' : v==='Non-Compliant' ? 'rs-urgent' : '';
+          if (c === 'Status') return PR.complianceStatusClass(v);
           if (c === 'Date') return keyDateClass(sgVal('Compliance', r, 'Date'));
           return '';
         }), 1, undefined, ` <button type="button" class="ctx-key-btn" onclick="event.stopPropagation(); openCtxKey('compliance');">Key</button>`)}
@@ -1309,14 +1229,7 @@
     const stakeholderRows = ['Pupil - Quality of Education %','Pupil - Behaviour & Attitudes %','Pupil - Personal Development %','Parent - Quality of Education %','Parent - Behaviour & Attitudes %','Parent - Personal Development %','Staff — Overall %'];
     // Fixed percentage bands, applied directly (not row-relative) across
     // Completed Status, Previous Positive Feedback and Current Positive Feedback
-    function stakeholderPctClass(value) {
-      const v = parseFloat(value);
-      if (isNaN(v)) return '';
-      if (v >= 90) return 'rs-exceptional';
-      if (v >= 70) return 'rs-strong';
-      if (v >= 50) return 'rs-attention';
-      return 'rs-urgent';
-    }
+    function stakeholderPctClass(value) { return PR.stakeholderPctClass(value); }
     const STAKEHOLDER_PCT_COLS = ['Completed Status', 'Previous Positive Feedback', 'Current Positive Feedback'];
     const stakeholderPanel = panel('Stakeholder Voice', `
       ${subpanel('Stakeholder Voice', miniTable(['Completed Status','Previous Positive Feedback','Current Positive Feedback','Rating'], stakeholderRows, (r,c) => pdwVal('Stakeholder Voice', r, c), true, (r,c,v) => c === 'Rating' ? ratingClass(v) : (STAKEHOLDER_PCT_COLS.includes(c) ? stakeholderPctClass(v) : '')), undefined, undefined, ` <button type="button" class="ctx-key-btn" onclick="event.stopPropagation(); openCtxKey('stakeholderVoice');">Key</button>`)}
@@ -1327,16 +1240,7 @@
     const DEST_YEARS = ['23/24','24/25','25/26'];
     // Purple row-relative scaling, direction per row: bigger = darker where a
     // higher figure is the better outcome, bigger = lighter where it isn't.
-    const DEST_PURPLE_DIRECTION = {
-      'Continue to Y12 %': true,
-      'Other Further Education %': false,
-      'Apprenticeships %': true,
-      'Employment %': false,
-      'NEET %': false,
-      'Unknown %': false,
-      'University %': true,
-      'Retention Y12 to Y13 %': true
-    };
+
     const destY11RowRange = {};
     destRows.forEach(r => {
       const vals = DEST_YEARS.map(c => parseFloat(pdwVal('Year 11 Destinations', r, c))).filter(v => !isNaN(v));
@@ -1348,10 +1252,10 @@
       destY13RowRange[r] = vals.length ? { min: Math.min(...vals), max: Math.max(...vals) } : null;
     });
     const y11Panel = panel('Year 11 Destinations', `
-      ${subpanel('Year 11 Destinations', miniTable(DEST_YEARS, destRows, (r,c) => pdwVal('Year 11 Destinations', r, c), false, (r,c,v) => rowRelativePurpleClass(destY11RowRange[r], v, DEST_PURPLE_DIRECTION[r])), undefined, undefined, ` <button type="button" class="ctx-key-btn" onclick="event.stopPropagation(); openCtxKey('destinations');">Key</button>`)}
+      ${subpanel('Year 11 Destinations', miniTable(DEST_YEARS, destRows, (r,c) => pdwVal('Year 11 Destinations', r, c), false, (r,c,v) => PR.destinationsClass(destY11RowRange[r], r, v)), undefined, undefined, ` <button type="button" class="ctx-key-btn" onclick="event.stopPropagation(); openCtxKey('destinations');">Key</button>`)}
     `, 1);
     const y13Panel = panel('Year 13 Destinations', `
-      ${subpanel('Year 13 Destinations', miniTable(DEST_YEARS, destRowsY13, (r,c) => pdwVal('Year 13 Destinations', r, c), false, (r,c,v) => rowRelativePurpleClass(destY13RowRange[r], v, DEST_PURPLE_DIRECTION[r])), undefined, undefined, ` <button type="button" class="ctx-key-btn" onclick="event.stopPropagation(); openCtxKey('destinations');">Key</button>`)}
+      ${subpanel('Year 13 Destinations', miniTable(DEST_YEARS, destRowsY13, (r,c) => pdwVal('Year 13 Destinations', r, c), false, (r,c,v) => PR.destinationsClass(destY13RowRange[r], r, v)), undefined, undefined, ` <button type="button" class="ctx-key-btn" onclick="event.stopPropagation(); openCtxKey('destinations');">Key</button>`)}
     `, 1);
 
     const enrichRows = ['No. of Clubs Offered','Club Participation %','No. of Educational Visits','No. of Residentials','Duke of Edinburgh Candidates','Duke of Edinburgh Completion %'];
@@ -1373,42 +1277,25 @@
     const FIN_CURRENCY_ROWS = ['Budget (Surplus/Deficit)', 'PP Funding (£)'];
     // Purple row-relative scaling, direction per row: smaller Staffing Costs is
     // better (smaller = darker); bigger Budget/PP Funding is better (bigger = darker)
-    const FIN_HEALTH_PURPLE_ROWS = { 'Staffing Costs % of Income': false, 'Budget (Surplus/Deficit)': true, 'PP Funding (£)': true };
+    const FIN_HEALTH_PURPLE_ROWS = PR.FIN_HEALTH_PURPLE_ROWS;
     const finHealthRowRange = {};
     Object.keys(FIN_HEALTH_PURPLE_ROWS).forEach(r => {
       const vals = finYears.map(c => parseFloat(String(finVal('Financial Health', r, c) || '').replace(/[£,()]/g, ''))).filter(v => !isNaN(v));
       finHealthRowRange[r] = vals.length ? { min: Math.min(...vals), max: Math.max(...vals) } : null;
     });
-    const FIN_FORECAST_RANK = { 'Secure': 'rs-ctx-5', 'Some Pressure': 'rs-ctx-4', 'Significant Pressure': 'rs-ctx-2', 'Unsustainable': 'rs-ctx-1' };
-    function finHealthClass(row, colValue) {
-      if (row === 'PP Funding Deployed Y/N') return colValue === 'Yes' ? 'rs-exceptional' : colValue === 'No' ? 'rs-attention' : '';
-      if (row === '3 Year Forecast Position') return FIN_FORECAST_RANK[colValue] || '';
-      if (FIN_HEALTH_PURPLE_ROWS.hasOwnProperty(row)) {
-        const cleaned = parseFloat(String(colValue || '').replace(/[£,()]/g, ''));
-        return rowRelativePurpleClass(finHealthRowRange[row], cleaned, FIN_HEALTH_PURPLE_ROWS[row]);
-      }
-      return '';
-    }
+    function finHealthClass(row, colValue) { return PR.finHealthClass(row, colValue, finHealthRowRange); }
     const finPanel = panel('Financial Health', `${subpanel('Financial Health', miniTable(finYears, finRows, (r,c) => FIN_CURRENCY_ROWS.includes(r) ? finCurrency('Financial Health', r, c) : finVal('Financial Health', r, c), false, (r,c,v) => finHealthClass(r, v)), undefined, undefined, ` <button type="button" class="ctx-key-btn" onclick="event.stopPropagation(); openCtxKey('financialHealth');">Key</button>`)}`, 1);
 
     const recruitRows = ['Teaching Vacancies','Support Staff Vacancies','Teacher Turnover %','Support Staff Turnover %','Recruitment Difficulty','CPD Spend per Teacher'];
     // Purple row-relative scaling for the five numeric rows — lower is always
     // better here, so lower is always the darkest shade.
-    const RECRUIT_PURPLE_ROWS = ['Teaching Vacancies','Support Staff Vacancies','Teacher Turnover %','Support Staff Turnover %','CPD Spend per Teacher'];
+    const RECRUIT_PURPLE_ROWS = PR.RECRUIT_PURPLE_ROWS;
     const recruitRowRange = {};
     RECRUIT_PURPLE_ROWS.forEach(r => {
       const vals = finYears.map(c => parseFloat(String(finVal('Recruitment & Retention', r, c) || '').replace(/[£,()]/g, ''))).filter(v => !isNaN(v));
       recruitRowRange[r] = vals.length ? { min: Math.min(...vals), max: Math.max(...vals) } : null;
     });
-    const RECRUIT_DIFFICULTY_RANK = { 'Low': 'rs-ctx-5', 'Moderate': 'rs-ctx-3', 'High': 'rs-ctx-1' };
-    function recruitClass(row, colValue) {
-      if (row === 'Recruitment Difficulty') return RECRUIT_DIFFICULTY_RANK[colValue] || '';
-      if (RECRUIT_PURPLE_ROWS.includes(row)) {
-        const cleaned = parseFloat(String(colValue || '').replace(/[£,()]/g, ''));
-        return rowRelativePurpleClass(recruitRowRange[row], cleaned, false);
-      }
-      return '';
-    }
+    function recruitClass(row, colValue) { return PR.recruitClass(row, colValue, recruitRowRange); }
     const recruitPanel = panel('Recruitment &amp; Retention', `${subpanel('Recruitment &amp; Retention', miniTable(finYears, recruitRows, (r,c) => r === 'CPD Spend per Teacher' ? finCurrency('Recruitment & Retention', r, c) : finVal('Recruitment & Retention', r, c), false, (r,c,v) => recruitClass(r, v)), undefined, undefined, ` <button type="button" class="ctx-key-btn" onclick="event.stopPropagation(); openCtxKey('recruitment');">Key</button>`)}`, 1);
 
     const absenceRows = AbsenceCover.ROWS;
@@ -1419,12 +1306,7 @@
       const vals = PERIODS.map(c => parseFloat(absenceVM.get(r, c))).filter(v => !isNaN(v));
       absenceRowRange[r] = vals.length ? { min: Math.min(...vals), max: Math.max(...vals) } : null;
     });
-    function absenceContextClass(row, value, col) {
-      if (col === 'YTD' && row !== AbsenceCover.COVER) return 'absence-total';   // YTD day totals: neutral background, no RAG shading
-      const rg = absenceRowRange[row];
-      if (rg && (value < rg.min || value > rg.max)) return '';
-      return rowRelativePurpleClass(rg, value, false);
-    }
+    function absenceContextClass(row, value, col) { return PR.absenceClass(absenceRowRange[row], row, value, col, AbsenceCover.COVER); }
     function absenceCellValue(r, c) {
       const v = absenceVM.get(r, c);
       return v === '' ? null : v;
