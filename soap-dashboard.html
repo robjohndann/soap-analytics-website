@@ -7,8 +7,6 @@
 <!-- V82 MFA: supabase-js pinned to 2.119.0 (no floating @2); shared gate decides MFA from the server. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
 <script src="mfa-gate.js"></script>
-<script src="natavg-core.js"></script>
-<script src="achievement-core.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
 <style>
   :root{
@@ -156,6 +154,25 @@
   const SUPABASE_URL = 'https://caopycszjzrmwhxxvtpx.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_2CTGR0PKyRPpSk59lcr3sA_hvvUDX97';
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  /*PERF-PIN*/const PERF_PIN = {"bucket":"perf-rules","object":"perf-shared-99.0.0-18becc3f.js","sha256":"18becc3fc4064a1f434a7c8683e6fd57c48fe2ea2e43445f471d08d18581dfdc","version":"99.0.0","api":1,"kind":"shared"};/*END-PERF-PIN*/
+  // V99 private rule loader. The Performance rule modules are no longer public files: they are private, hash-pinned objects. The database refuses
+  // everyone who is not entitled (administrators, and people linked to a school). Any failure stops here: there is no fallback and nothing is shown or published.
+  function PerfError(code) { this.code = code; }
+  async function loadPerfRules() {
+    if (!(window.crypto && window.crypto.subtle)) throw new PerfError('no_crypto');
+    var dl = await sb.storage.from(PERF_PIN.bucket).download(PERF_PIN.object);
+    if (!dl || dl.error || !dl.data) throw new PerfError('denied');
+    var buf = await dl.data.arrayBuffer();
+    var hex = Array.prototype.map.call(new Uint8Array(await window.crypto.subtle.digest('SHA-256', buf)), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+    if (hex !== PERF_PIN.sha256) throw new PerfError('integrity');
+    var url = URL.createObjectURL(new Blob([buf], { type: 'text/javascript' }));
+    try {
+      await new Promise(function (res, rej) { var s = document.createElement('script'); s.onload = res; s.onerror = function () { rej(new PerfError('load')); }; s.src = url; document.head.appendChild(s); });
+    } finally { URL.revokeObjectURL(url); }
+    var m = window.PerfEngineMeta;
+    if (!m || m.api !== PERF_PIN.api || m.version !== PERF_PIN.version || m.kind !== PERF_PIN.kind) throw new PerfError('version');
+    if (!window.SoapNatAvg || typeof window.SoapNatAvg.create !== 'function' || !window.AchievementCore || typeof window.AchievementCore.create !== 'function' || !window.SoapAttSummary || typeof window.SoapAttSummary.compute !== 'function') throw new PerfError('shape');
+  }
 
   const PERIODS = ['AUT1 26', 'AUT2 26', 'SPR1 27', 'SPR2 27', 'SUM1 27', 'SUM2 27'];
   const PERIOD_DISPLAY = {
@@ -266,6 +283,14 @@
       return;
     }
 
+    // V99: the Performance rule layer is private. It is fetched only now, after the MFA gate, the access guard and the package check, and before any
+    // attendance, national or achievement data is requested. Any failure fails closed: nothing further is requested or shown.
+    try { await loadPerfRules(); }
+    catch (e) {
+      statusArea.innerHTML = '<div class="empty-msg">The dashboard rules could not be verified or loaded (' + escapeHtml(e && e.code ? e.code : 'error') + '), so nothing has been shown. Please refresh, or sign out and sign in again. If this continues, contact SOAP Analytics support.</div>';
+      return;
+    }
+
     const [attendanceRes, resourceStatsRes, achievementRes] = await Promise.all([
       sb.from('attendance_data').select('*').eq('school_id', schoolId),
       sb.from('resource_stats').select('*').in('category', ['National Averages', 'GCSE Results', 'A Level']),
@@ -279,7 +304,7 @@
     if (natFailed) console.error('resource_stats fetch failed:', resourceStatsRes.error);
     const resourceStats = natFailed ? [] : (resourceStatsRes.data || []);
     const achievementData = achievementRes.data || [];
-    // V94: benchmarks come from natavg-core.js (shared with the Performance SOAP). A half-term figure compares with the national
+    // V94: benchmarks come from the private shared rule module (formerly natavg-core.js). A half-term figure compares with the national
     // figure for the SAME half-term; the stored 2022-2025 figures are never used and are not a fallback; where the school has a
     // figure but no national figure exists the state is 'no-benchmark' (Behaviour purple scale, Revision 3). The RAG thresholds are the SOAP's.
     const NatAvg = natFailed
@@ -415,10 +440,7 @@
     const YG_COLORS = ['#1A7A6E','#2E86AB','#C97B3E','#8E5572','#4B7F52','#B04A4A','#5B6B7F'];
     const PPSEND_COLORS = ['#1A7A6E','#2E86AB','#C97B3E'];
     const metrics = ['Overall Attendance %','Persistent Absence %','PP Attendance %','PP Persistent Absence %','SEND Attendance %','SEND Persistent Absence %'];
-    const LOWER_IS_BETTER = ['Persistent Absence %', 'PP Persistent Absence %', 'SEND Persistent Absence %'];
-    const SUMMARY_METRICS = ['Overall Attendance %','Persistent Absence %','PP Attendance %','PP Persistent Absence %','SEND Attendance %','SEND Persistent Absence %'];
-    const CHANGE_THRESHOLD = 0.5; // pp — below this, a change isn't worth calling out
-    const GAP_THRESHOLD = 1.0; // pp — below this, standing vs national isn't worth calling out as a standout
+    // V99: the summary decision rules (measures, direction, thresholds, best/worst selection) live in the private rule module (SoapAttSummary).
 
     // Y-axis scaling — rather than a fixed range that leaves half the chart
     // blank, size it to the actual data: 5 points below the lowest value
@@ -457,59 +479,31 @@
     // threshold, say so plainly rather than inventing a "strength" or
     // "regression" out of noise-level movement.
     function buildExecutiveSummary(cutoffPeriod, shownPeriods) {
-      const prevPeriod = shownPeriods.length >= 2 ? shownPeriods[shownPeriods.length - 2] : null;
-
-      // Strength / Concern: current standing vs the national figure for THIS half-term, direction-adjusted.
-      // Measures with no national figure for the half-term are left out of the ranking and listed beneath the cards.
-      let bestGap = null, worstGap = null;
-      const noNational = [];
-      SUMMARY_METRICS.forEach(m => {
-        const schoolVal = attVal(attendanceData, m, cutoffPeriod);
-        if (schoolVal === null || isNaN(schoolVal)) return;
-        const natVal = NatAvg.benchmark(m, cutoffPeriod);
-        if (natVal === null) { noNational.push(m); return; }
-        const rawGap = schoolVal - natVal;
-        const gap = LOWER_IS_BETTER.includes(m) ? -rawGap : rawGap;
-        if (bestGap === null || gap > bestGap.gap) bestGap = { metric: m, gap, schoolVal, natVal };
-        if (worstGap === null || gap < worstGap.gap) worstGap = { metric: m, gap, schoolVal, natVal };
-      });
-
-      // Improvement / Regression: change from previous period, direction-adjusted
-      let bestChange = null, worstChange = null;
-      if (prevPeriod) {
-        SUMMARY_METRICS.forEach(m => {
-          const now = attVal(attendanceData, m, cutoffPeriod);
-          const prev = attVal(attendanceData, m, prevPeriod);
-          if (now === null || prev === null) return;
-          const rawChange = now - prev;
-          const change = LOWER_IS_BETTER.includes(m) ? -rawChange : rawChange;
-          if (bestChange === null || change > bestChange.change) bestChange = { metric: m, change, now, prev };
-          if (worstChange === null || change < worstChange.change) worstChange = { metric: m, change, now, prev };
-        });
-      }
+      const SUM = SoapAttSummary.compute({ attVal: (m, p) => attVal(attendanceData, m, p), benchmark: (m, p) => NatAvg.benchmark(m, p), cutoffPeriod: cutoffPeriod, shownPeriods: shownPeriods });
+      const prevPeriod = SUM.prevPeriod, bestGap = SUM.bestGap, worstGap = SUM.worstGap, bestChange = SUM.bestChange, worstChange = SUM.worstChange, noNational = SUM.noNational;
 
       const noNatCard = natFailed
         ? { metric: 'National comparison unavailable', detail: 'National averages could not be loaded', natfail: true }
         : { metric: 'No national comparison', detail: `No national figures are available for ${PERIOD_DISPLAY[cutoffPeriod]}`, nonat: true };
       const strengthCard = bestGap === null ? noNatCard
-        : (bestGap.gap >= GAP_THRESHOLD)
+        : SUM.strengthSignificant
         ? { metric: bestGap.metric, detail: `${Math.abs(bestGap.gap).toFixed(1)}pp ahead of national (${bestGap.schoolVal}% vs ${bestGap.natVal}%)` }
         : { metric: 'No standout strength', detail: 'Nothing is significantly ahead of national this period' };
 
       const concernCard = worstGap === null ? noNatCard
-        : (worstGap.gap <= -GAP_THRESHOLD)
+        : SUM.concernSignificant
         ? { metric: worstGap.metric, detail: `${Math.abs(worstGap.gap).toFixed(1)}pp behind national (${worstGap.schoolVal}% vs ${worstGap.natVal}%)` }
         : { metric: 'No major concern', detail: 'Nothing is significantly behind national this period' };
 
       const improvementCard = !prevPeriod
         ? { metric: 'Not enough data yet', detail: 'Need at least two periods to compare' }
-        : (bestChange && bestChange.change >= CHANGE_THRESHOLD)
+        : SUM.improvementSignificant
           ? { metric: bestChange.metric, detail: `Improved ${Math.abs(bestChange.change).toFixed(1)}pp since ${PERIOD_DISPLAY[prevPeriod]} (${bestChange.prev}% → ${bestChange.now}%)` }
           : { metric: 'No significant improvement', detail: `Nothing moved meaningfully since ${PERIOD_DISPLAY[prevPeriod]}` };
 
       const regressionCard = !prevPeriod
         ? { metric: 'Not enough data yet', detail: 'Need at least two periods to compare' }
-        : (worstChange && worstChange.change <= -CHANGE_THRESHOLD)
+        : SUM.regressionSignificant
           ? { metric: worstChange.metric, detail: `Dropped ${Math.abs(worstChange.change).toFixed(1)}pp since ${PERIOD_DISPLAY[prevPeriod]} (${worstChange.prev}% → ${worstChange.now}%)` }
           : { metric: 'No significant regression', detail: `Nothing worsened meaningfully since ${PERIOD_DISPLAY[prevPeriod]}` };
 
@@ -735,7 +729,7 @@
             let changeCell = '—';
             if (vA !== null && vB !== null) {
               const diff = vB - vA;
-              const isGoodDirection = LOWER_IS_BETTER.includes(m) ? diff < 0 : diff > 0;
+              const isGoodDirection = SoapAttSummary.isLowerBetter(m) ? diff < 0 : diff > 0;
               const cls = diff === 0 ? '' : (isGoodDirection ? 'diff-up' : 'diff-down');
               const arrow = diff > 0 ? '▲' : (diff < 0 ? '▼' : '');
               changeCell = `<span class="${cls}">${arrow} ${diff >= 0 ? '+' : ''}${diff.toFixed(1)}pp</span>`;
@@ -752,7 +746,7 @@
     } // end buildAttendance
 
     // ---------------- V94: GCSE and A Level / Post-16 sections ----------------
-    // Rules (bands, N/A years, 2025/26 comparison for PPE and Predicted, grade rows coloured from APS) come from achievement-core.js,
+    // Rules (bands, N/A years, 2025/26 comparison for PPE and Predicted, grade rows coloured from APS) come from the private shared rule module (formerly achievement-core.js),
     // which copies the Performance SOAP's. School data: achievement_data (this school only). National: resource_stats GCSE Results / A Level.
     const AC = AchievementCore.create(achievementData, resourceStats);
     // Revision 3: one interactive chart per section. A dropdown picks a measure group; measures on the same scale share a chart
